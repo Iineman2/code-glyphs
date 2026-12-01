@@ -416,5 +416,5 @@
   // (share.js), and only if it cannot be opened does the usual start, this included, go ahead
   const q = new URLSearchParams(location.search);
   CG.lessons.boot = () => { if (q.get('l') != null) open(Math.max(0, LESSONS.findIndex((x) => x.id === q.get('l'))), +(q.get('page') || 0)); };
-  if (!/^#s=/.test(location.hash)) CG.lessons.boot();
+  if (!/^#[se]=/.test(location.hash)) CG.lessons.boot();
 })();

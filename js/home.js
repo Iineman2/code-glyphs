@@ -13,6 +13,7 @@
   const SITE = window.CG_SITE || {};
   const HERO = 'function collatz(n) {\n  let steps = 0;\n  while (n !== 1) {\n    if (n % 2 === 0) {\n      n = n / 2;\n    } else {\n      n = 3 * n + 1;\n    }\n    steps += 1;\n  }\n  return steps;\n}\n';
   function show(note) {   // note: a line shown at the top, e.g. why a share link could not be opened
+    if (CG.embed) return;   // inside a frame there is no Home: the frame shows one shape or puzzle
     // Nothing goes on playing, or waiting at a fork, behind Home, and no lesson page starts a run by itself there.
     if (CG.api.playing()) CG.api.clear();
     if (CG.lessons.rest) CG.lessons.rest();
@@ -50,7 +51,8 @@
   function hide() { $('#home').hidden = true; }
   // The page opens on Home unless its address asks for something of ours: a lesson, a puzzle or an example. Anything else
   // in the address changes nothing: itch.io adds ?v=… to the page it embeds, and links from elsewhere add ?utm_source=… or ?fbclid=….
-  const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex'].some((k) => q.has(k)); };
+  // ?embed=1 (a page shown inside another site's frame) never shows Home either.
+  const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex'].some((k) => q.has(k)) || q.get('embed') === '1'; };
   CG.home = { show, hide, asked };
   $('#homeBtn').onclick = show;
   $('#examples').addEventListener('change', hide);
@@ -60,5 +62,6 @@
   if (visit) CG.track('visit', { id: visit >= 3 ? '3plus' : String(visit) });
   // A share link (#s=…) is opened by share.js, which loads next: it shows the shape, or, if the link cannot be opened and
   // nothing else was asked for, Home with the reason. Home is not put up first only to be taken away again.
-  if (!asked() && location.hash.slice(0, 3) !== '#s=') show();
+  // An exercise link (#e=…) is opened the same way, by player.js.
+  if (!asked() && !/^#[se]=/.test(location.hash)) show();
 })();

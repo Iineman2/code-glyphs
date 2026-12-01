@@ -701,7 +701,7 @@
     window.addEventListener('resize', () => { if (st.scene) fit(); });
     wirePointer(); legend();
     const pick = Number(new URLSearchParams(location.search).get('ex') || 0);
-    const hasShare = location.hash.slice(0, 3) === '#s=';
+    const hasShare = /^#[se]=/.test(location.hash);   // a share or exercise link: the startup shape takes nothing from saved free work
     sel.value = pick; load(Object.assign({ ctx: 'free', shared: hasShare }, EXAMPLES[pick] || EXAMPLES[0]));
   }
   // Put one case in front of the learner: the judged shape is opened, given exactly these values, and any earlier run is cleared.

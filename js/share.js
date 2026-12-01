@@ -112,7 +112,7 @@
     }
     return { ok: true, src: CG.gen(prog), open, inputs };
   }
-  CG.share = { encode, decode, make, MAX_HASH };
+  CG.share = { encode, decode, make, MAX_HASH, codec: { toToken, fromToken, sealedIn, plain } };
   if (typeof document === 'undefined' || !document.querySelector || !CG.api) return;
 
   // ---------------------------------------------------------------- the button and opening a link

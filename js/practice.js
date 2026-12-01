@@ -188,7 +188,7 @@
       steps += t.steps || 0; used += (t.calls && t.calls[ex.need]) || 0;
       if (t.error || !CG.same(t.result, want)) {
         const given = f.params.map((p, i) => p + ' = ' + c[i]).join(', ');
-        return { ok: false, show: c, msg: (unseen ? 'It works on the cases shown, but not on this one. ' : '') + 'With ' + given + (t.error ? ' it stops: ' + t.error + '.' : ' it leaves with ' + CG.show(t.result) + '.') + ' It should leave with ' + CG.show(want) + '.' };
+        return { ok: false, show: c, hidden: unseen, msg: (unseen ? 'It works on the cases shown, but not on this one. ' : '') + 'With ' + given + (t.error ? ' it stops: ' + t.error + '.' : ' it leaves with ' + CG.show(t.result) + '.') + ' It should leave with ' + CG.show(want) + '.' };
       }
     }
     // "use the shape X" is judged by what happened: X must really have been run, however it was reached
@@ -206,7 +206,7 @@
     const t = CG.run(prog, ex.fn, evalArgs(ex.args));
     return ex.ask === 'turns' ? t.events.filter((e) => e.t === 'iter').length : t.result;
   }
-  CG.practice = { EX, checkProgram, readAnswer, pieces };
+  CG.practice = { EX, checkProgram, readAnswer, pieces, dead, movesOnly };
   if (typeof document === 'undefined' || !document.querySelector || !CG.api) return;
 
   // ---------------------------------------------------------------- the puzzle card
@@ -317,5 +317,5 @@
   // be opened does the usual start, this included, go ahead
   const want = new URLSearchParams(location.search).get('p');
   CG.practice.boot = () => { if (want != null) open(Math.max(0, EX.findIndex((x) => x.id === want))); };
-  if (!/^#s=/.test(location.hash)) CG.practice.boot();
+  if (!/^#[se]=/.test(location.hash)) CG.practice.boot();
 })();

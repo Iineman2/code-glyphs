@@ -6,6 +6,7 @@
 <title>Code Glyphs · programs you can see</title>
 <meta name="description" content="A visual programming language. Build programs by placing shapes, run them, and watch where they go. 9 lessons and 31 puzzles, free, in the browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-16 -16 32 32%27%3E%3Crect x=%27-16%27 y=%27-16%27 width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230f1226%27/%3E%3Cpath d=%27M0,-10L10,0L0,10L-10,0Z%27 fill=%27none%27 stroke=%27%23b79bff%27 stroke-width=%272.4%27/%3E%3Ccircle r=%272.6%27 fill=%27%237ee8c0%27/%3E%3C/svg%3E">
+<script src="js/embed.js"></script>
 <link rel="stylesheet" href="style.css">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Code Glyphs: programs you can see">
@@ -37,6 +38,8 @@
   <button id="fit" title="Fit the shape to the screen">Fit</button>
   <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
   <button id="share" title="Copy a link that opens this shape">Share</button>
+  <button id="makerBtn" title="Turn the shape on screen into a puzzle link or an embed for a course page">Make puzzle</button>
+  <a id="embedAttr" href="./" target="_blank" rel="noopener noreferrer" title="Open this in Code Glyphs, in a new tab">Open in Code Glyphs ↗</a>
 </header>
 <main>
   <aside id="palette">
@@ -93,6 +96,7 @@
 </main>
 <div id="hand" hidden></div>
 <div id="home" hidden></div>
+<div id="maker" hidden role="dialog" aria-modal="true" aria-labelledby="mkHead"></div>
 <script src="js/count.js"></script>
 <script src="js/core.js"></script>
 <script src="js/interp.js"></script>
@@ -105,5 +109,8 @@
 <script src="js/lessons.js"></script>
 <script src="js/home.js"></script>
 <script src="js/share.js"></script>
+<script src="js/exercise.js"></script>
+<script src="js/player.js"></script>
+<script src="js/maker.js"></script>
 </body>
 </html>
