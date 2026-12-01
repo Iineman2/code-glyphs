@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code Glyphs · programs you can see</title>
+<meta name="description" content="A visual programming language. Build programs by placing shapes, run them, and watch where they go. 9 lessons and 31 puzzles, free, in the browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-16 -16 32 32%27%3E%3Crect x=%27-16%27 y=%27-16%27 width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230f1226%27/%3E%3Cpath d=%27M0,-10L10,0L0,10L-10,0Z%27 fill=%27none%27 stroke=%27%23b79bff%27 stroke-width=%272.4%27/%3E%3Ccircle r=%272.6%27 fill=%27%237ee8c0%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Code Glyphs: programs you can see">
+<meta property="og:description" content="A visual programming language. Build programs by placing shapes, run them, and watch where they go. 9 lessons and 31 puzzles, free, in the browser.">
+<meta property="og:url" content="https://iineman2.github.io/code-glyphs/">
+<meta property="og:image" content="https://iineman2.github.io/code-glyphs/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://iineman2.github.io/code-glyphs/">
+<script>window.CG_SITE = {"feedback":"https://github.com/Iineman2/code-glyphs/issues/new","counter":""};</script>
+</head>
+<body>
+<header>
+  <div class="brand">Code Glyphs <span>living shapes</span></div>
+  <button id="homeBtn" title="Lessons, puzzles and your stars">Home</button>
+  <label class="pick">Lessons
+    <select id="lessons"></select>
+  </label>
+  <label class="pick">Start from
+    <select id="examples"></select>
+  </label>
+  <label class="pick">Puzzles
+    <select id="practice"></select>
+  </label>
+  <span class="grow"></span>
+  <label class="chk"><input type="checkbox" id="labels" checked> Names</label>
+  <button id="fit" title="Fit the shape to the screen">Fit</button>
+  <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+</header>
+<main>
+  <aside id="palette">
+    <h3>Strokes</h3>
+    <div id="strokes" class="grid"></div>
+    <h3>Values</h3>
+    <div id="vars" class="grid"></div>
+    <div id="lits" class="grid"></div>
+    <h3>Combine</h3>
+    <div id="ops" class="grid ops"></div>
+    <h3>Shapes</h3>
+    <div id="calls" class="grid"></div>
+  </aside>
+  <section id="stage">
+    <div id="inspector"></div>
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="3.2" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <g id="scene"></g>
+      <g id="overlay"></g>
+    </svg>
+    <div id="status"></div>
+    <button id="quickRun" class="primary" title="Run the shape">Run</button>
+    <div id="coach" hidden></div>
+    <div id="lexicon"></div>
+  </section>
+  <aside id="side">
+    <div class="card" id="practiceCard" hidden></div>
+    <div class="card" id="runCard">
+      <div class="cardhead">Run it <span class="hint">the shape lights where the code goes</span></div>
+      <div id="inputs"></div>
+      <div class="runrow">
+        <button id="run" class="primary">Run</button>
+        <button id="step">Step</button>
+        <button id="reset">Clear</button>
+        <label class="speed">speed <input type="range" id="speed" min="0.3" max="4" step="0.1" value="1"></label>
+      </div>
+      <div id="result"></div>
+    </div>
+    <div class="card" id="codeCard">
+      <div class="cardhead">The same program as JavaScript <span class="hint">edit either side · click to show or hide</span></div>
+      <textarea id="code" spellcheck="false"></textarea>
+      <div id="codeMsg"></div>
+    </div>
+    <div class="card" id="legend">
+      <div class="cardhead">How to read a shape</div>
+      <div id="legendBody"></div>
+    </div>
+  </aside>
+</main>
+<div id="hand" hidden></div>
+<div id="home" hidden></div>
+<script src="js/count.js"></script>
+<script src="js/core.js"></script>
+<script src="js/interp.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+<script src="js/par.js"></script>
+<script src="js/answers.js"></script>
+<script src="js/practice.js"></script>
+<script src="js/lessons.js"></script>
+<script src="js/home.js"></script>
+</body>
+</html>
