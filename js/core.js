@@ -46,6 +46,10 @@
     'var', 'true', 'false', 'null', 'undefined', 'new', 'typeof', 'class', 'switch', 'try', 'throw', 'async', 'await', 'this', 'do', 'in', 'of', 'delete', 'void', 'yield', 'case', 'default', 'catch', 'finally', 'import', 'export', 'super', 'instanceof', 'with', 'enum',
     'interface', 'implements', 'package', 'private', 'protected', 'public', 'static', 'eval', 'arguments', 'debugger', 'extends']);
   CG.RESERVED = RESERVED;
+  // Parts no shape may read, write or call: they lead from ordinary values to JavaScript's own machinery (the Function
+  // maker that turns text into code, and the prototypes every value shares). The interpreter refuses them while running.
+  const SEALED = CG.SEALED = new Set(['constructor', '__proto__', 'prototype', 'getPrototypeOf', 'setPrototypeOf', 'getOwnPropertyDescriptor',
+    'getOwnPropertyDescriptors', 'defineProperty', 'defineProperties', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__']);
   const lineOf = (src, pos) => src.slice(0, pos).split('\n').length;
 
   function tokenize(src) {
@@ -286,6 +290,32 @@
     const prog = parseProgram(), bad = CG.declError(prog);
     if (bad) throw new Error(bad);
     return prog;
+  };
+  // value(text): a typed Run value, read as plain data and never run as code. Numbers, text, true/false, null, undefined,
+  // lists and { part: value } objects; anything else (a call, a mark, a combiner) is refused.
+  CG.value = function (text) {
+    if (!/\S/.test(text)) return undefined;
+    let ret;
+    try {
+      const fns = CG.parse('function v() {\nreturn (\n' + text + '\n);\n}\n').functions, body = fns[0].body.body;
+      if (fns.length !== 1 || body.length !== 1 || body[0].type !== 'Return' || !body[0].value) throw new Error('Expected one value');
+      ret = body[0].value;
+    } catch (e) { throw new Error(String(e.message).replace(/ \(line \d+\)/, '')); }
+    const no = (what) => { throw new Error(what + ' is not a plain value. Use numbers, text, true or false, null, lists [ ] and { part: value }'); };
+    return (function build(e) {
+      switch (e.type) {
+        case 'Num': case 'Str': case 'Bool': return e.value;
+        case 'Null': return null;
+        case 'Undef': return undefined;
+        case 'Ident': return e.name === 'Infinity' ? Infinity : e.name === 'NaN' ? NaN : no('"' + e.name + '"');
+        case 'Unary': if (e.op === '-' && (e.arg.type === 'Num' || (e.arg.type === 'Ident' && e.arg.name === 'Infinity'))) return -build(e.arg); return no('"' + CG.genExpr(e) + '"');
+        case 'Array': return e.items.map(build);
+        // a part such as "__proto__" is refused, and every part is made as the object's own data (never through a setter),
+        // so a typed value can never reach or change what all objects share
+        case 'Object': { const o = {}; for (const q of e.props) { const k = String(q.key); if (SEALED.has(k)) no('The part "' + k + '"'); Object.defineProperty(o, k, { value: build(q.value), writable: true, enumerable: true, configurable: true }); } return o; }
+      }
+      return no('"' + CG.genExpr(e) + '"');
+    })(ret);
   };
 
   // ------------------------------------------------------------------ generator

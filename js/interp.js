@@ -11,6 +11,97 @@
     declare(name, value, isConst, filled) { this.vars.set(name, { value, isConst: !!isConst, filled: filled !== false }); }
   }
   const GLOBALS = { Math, Number, String, Array, Object, JSON, Boolean, parseInt, parseFloat, isNaN, Infinity, NaN };
+  // A shape works with values, never with the machinery behind them: a part named in CG.SEALED, or JavaScript's Function
+  // maker itself, stops the run. Without this a shape (perhaps one opened from a link) could turn text into code.
+  const part = (k) => {
+    const key = (k !== null && typeof k === 'object') || typeof k === 'function' ? String(k) : k;   // worked out once, as JavaScript would
+    if (typeof key === 'string' && CG.SEALED.has(key)) throw new Error('Shapes cannot use the part "' + key + '"');
+    return key;
+  };
+  const plainValue = (v) => { if (v === Function) throw new Error('Shapes cannot use JavaScript\'s Function maker'); return v; };
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  // ---- What a shape may call: its own shapes, and the ready-made pieces of JavaScript below, each only on the kind of
+  // value it is made for. RULE: piece -> { on: the kinds of value it may be called on ('any': it does not look),
+  // cb: the places of arguments that are shapes it calls back, cut: arguments from this place on are dropped }.
+  const RULE = new Map();
+  const rule = (fn, on, more) => {
+    const r = RULE.get(fn) || { on: new Set(), cb: [], cut: Infinity };
+    r.on.add(on); if (more) { if (more.cb) r.cb = more.cb; if (more.cut != null) r.cut = more.cut; }
+    RULE.set(fn, r);
+  };
+  const methods = (o, list) => { const out = new Set(); for (const k of list || Object.getOwnPropertyNames(o)) { if (CG.SEALED.has(k)) continue; const d = Object.getOwnPropertyDescriptor(o, k); if (d && typeof d.value === 'function' && d.value !== Function) out.add(k); } return out; };
+  // list and text methods that call a shape back: [the shape's place, the place of a "this" for it, which is dropped]
+  const CALLS_BACK = { array: { every: [0, 1], some: [0, 1], forEach: [0, 1], map: [0, 1], filter: [0, 1], find: [0, 1], findIndex: [0, 1],
+    findLast: [0, 1], findLastIndex: [0, 1], flatMap: [0, 1], reduce: [0], reduceRight: [0], sort: [0], toSorted: [0] },
+  string: { replace: [1], replaceAll: [1] } };
+  const PROTO = { array: Array.prototype, string: String.prototype, number: Number.prototype, boolean: Boolean.prototype, object: Object.prototype };
+  const OWN_METHODS = { array: methods(Array.prototype), string: methods(String.prototype), number: methods(Number.prototype), boolean: methods(Boolean.prototype),
+    object: methods(Object.prototype, ['hasOwnProperty', 'propertyIsEnumerable', 'toString', 'toLocaleString', 'valueOf']) };
+  for (const kind of Object.keys(PROTO)) for (const k of OWN_METHODS[kind]) {
+    const cb = (CALLS_BACK[kind] || {})[k];
+    rule(PROTO[kind][k], kind, cb && { cb: [cb[0]], cut: cb[1] });
+    if (kind === 'object') for (const other of ['array', 'string', 'number', 'boolean']) rule(PROTO.object[k], other);   // hasOwnProperty and friends
+  }
+  // the methods a value may reach by inheritance: its own kind's, and the few of Object's above
+  const INHERITED = {};
+  for (const kind of Object.keys(PROTO)) INHERITED[kind] = new Set([...OWN_METHODS[kind], ...OWN_METHODS.object]);
+  // the ready-made objects and makers, and the parts of them a shape may read
+  const STATIC = new Map();
+  const statics = (o, list) => { const s = new Set((list || Object.getOwnPropertyNames(o)).filter((k) => !CG.SEALED.has(k))); STATIC.set(o, s); for (const k of s) { const v = o[k]; if (typeof v === 'function' && v !== Function) rule(v, 'any'); } };
+  statics(Math);
+  statics(Number, ['isInteger', 'isFinite', 'isNaN', 'isSafeInteger', 'parseFloat', 'parseInt', 'EPSILON', 'MAX_SAFE_INTEGER', 'MIN_SAFE_INTEGER', 'MAX_VALUE', 'MIN_VALUE', 'POSITIVE_INFINITY', 'NEGATIVE_INFINITY', 'NaN']);
+  statics(String, ['fromCharCode', 'fromCodePoint']); statics(Array, ['isArray', 'from', 'of']);
+  statics(Object, ['keys', 'values', 'entries', 'fromEntries', 'is']); statics(JSON, ['parse', 'stringify']);
+  for (const f of [Boolean, parseInt, parseFloat, isNaN]) statics(f, []);
+  for (const f of [Number, String, Array, Boolean, Object, parseInt, parseFloat, isNaN]) rule(f, 'any');
+  RULE.set(Array.from, { on: new Set(['maker']), cb: [1], cut: 2 }); RULE.set(Array.of, { on: new Set(['maker']), cb: [], cut: Infinity });
+  RULE.set(JSON.parse, { on: new Set(['any']), cb: [1], cut: 2 }); RULE.set(JSON.stringify, { on: new Set(['any']), cb: [1], cut: 3 });
+  const CALLABLE = { has: (f) => RULE.has(f) };
+
+  // the kind of a value, as the rules above see it
+  const kindOf = (v) => (v == null ? 'none' : Array.isArray(v) ? 'array' : typeof v === 'string' ? 'string' : typeof v === 'number' ? 'number'
+    : typeof v === 'boolean' ? 'boolean' : STATIC.has(v) ? 'host' : typeof v === 'function' ? 'function' : 'object');
+  const KIND_WORDS = { array: 'a list', string: 'text', number: 'a number', boolean: 'true or false', object: 'an object', maker: 'Array' };
+  const onOk = (r, self) => r.on.has('any') || (r.on.has('maker') && (self === undefined || self === Array)) || r.on.has(kindOf(self));
+  const isIndex = (k, n) => (typeof k === 'number' ? Number.isInteger(k) : typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k)) && +k >= 0 && +k < n;
+  const isArrayIndex = (k) => (typeof k === 'number' ? Number.isInteger(k) && k >= 0 && k < 0xffffffff : typeof k === 'string' && /^(0|[1-9]\d*)$/.test(k) && +k < 0xffffffff);
+  // What a shape may read: the own data of its objects, the length and items of its lists and text, the methods allowed
+  // above, and the listed parts of Math, Number, String, Array, Object and JSON. Whatever else JavaScript would find
+  // (by inheritance, named fields on a list, or on a ready-made piece) is refused; a part that does not exist at all reads as undefined.
+  function read(o, k) {
+    const kind = kindOf(o);
+    if (kind === 'host') { if (STATIC.get(o).has(k)) return o[k]; }
+    else if (kind === 'string') { if (k === 'length' || isIndex(k, o.length)) return o[k]; }
+    else if (kind === 'array') { if (k === 'length' || isIndex(k, o.length)) return o[k]; }
+    else if (kind === 'object' && has(o, k)) { const d = Object.getOwnPropertyDescriptor(o, k); if (d && 'value' in d) return d.value; }
+    const plainObj = kind === 'object' && Object.getPrototypeOf(o) === Object.prototype;
+    if ((kind === 'array' || kind === 'string' || kind === 'number' || kind === 'boolean' || plainObj) && INHERITED[kind].has(k) && !has(Object(o), k)) return o[k];
+    if (kind !== 'none' && k in Object(o)) throw new Error('Shapes cannot use the part "' + String(k) + '" here');
+    return undefined;
+  }
+  // JavaScript calls these quietly when it turns a value into text or a number, so no shape may be put there
+  const HOOKS = new Set(['toString', 'valueOf', 'toLocaleString', 'toJSON']);
+  const hook = (k, v) => { if (typeof v === 'function' && HOOKS.has(k)) throw new Error('Shapes cannot put a shape in the part "' + k + '"'); };
+  // JSON.parse and Object.fromEntries build objects from text and lists: what they give is rebuilt here as plain data,
+  // under the same rules as an object a shape writes, so no hidden part ("__proto__" and the like) comes in through them.
+  const put = (o, k, v) => { k = part(k); hook(k, v); Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true }); };
+  function rebuild(v, deep) {
+    if (v === null || typeof v !== 'object') return v;
+    if (Array.isArray(v)) {
+      if (!deep) return v;
+      const arr = [];
+      for (let i = 0; i < v.length; i++) arr.push(rebuild(v[i], true));
+      return arr;
+    }
+    const o = {};
+    for (const k of Object.getOwnPropertyNames(v)) { part(k); put(o, k, deep ? rebuild(v[k], true) : v[k]); }
+    return o;
+  }
+  // the ready-made objects are shared with the editor itself, so a shape may read them but never change them
+  const HOST = new Set(Object.values(GLOBALS).filter((v) => v && (typeof v === 'object' || typeof v === 'function')));
+  const writable = (o, what) => { if (HOST.has(o) || CALLABLE.has(o) || typeof o === 'function') throw new Error('Shapes cannot change ' + what); };
+  const writableKey = (o, k) => { if (Array.isArray(o) && k !== 'length' && !isArrayIndex(k)) throw new Error('Shapes can only set numbered slots or length on a list, not "' + String(k) + '"'); };
 
   // run(program, fnName, args) -> { events, result, error, steps }
   CG.run = function (program, fnName, args) {
@@ -26,6 +117,36 @@
     const whole = () => { if (late > tail.length) events.push({ t: 'skip', n: late - tail.length }); for (const e of tail) events.push(e); return events; };
     const tick = () => { if (++steps > 300000) throw new Error('This ring never ends. Stopped after 300,000 steps'); };
     for (const f of program.functions) fns.set(f.name, (...a) => { calls[f.name] = (calls[f.name] || 0) + 1; depth++; try { return callFn(f, a); } finally { depth--; } });
+    const own = new Set(fns.values());
+    // every call a shape makes goes through here: its own shapes, or a ready-made piece on the kind of value it is made for.
+    // A shape handed to a ready-made piece (a list's map, filter, sort, ...) is wrapped, so each call back comes here too
+    // and counts as a step; a "this" for it is never passed on.
+    function invoke(fn, self, a, what) {
+      if (typeof fn !== 'function') throw new Error(what + ' is not something that can be called');
+      if (own.has(fn)) return fn.apply(undefined, a);
+      const r = RULE.get(fn);
+      if (!r) throw new Error('Shapes cannot call ' + what);
+      if (!onOk(r, self)) throw new Error(what + ' works only on ' + [...r.on].map((k) => KIND_WORDS[k]).join(' or ') + ', not on ' + CG.show(self));
+      const args = a.slice(0, r.cut);
+      for (const i of r.cb) {
+        const g = args[i];
+        if (typeof g !== 'function') continue;   // JavaScript itself says what is wrong
+        if (!own.has(g) && !RULE.has(g)) throw new Error('Shapes cannot hand that to ' + what);
+        args[i] = function () { tick(); return invoke(g, undefined, Array.prototype.slice.call(arguments), what + ' (calling back)'); };
+      }
+      let out;
+      if (fn === JSON.parse) {
+        const src = String(args[0]);
+        out = rebuild(JSON.parse(src), true);
+        if (typeof args[1] === 'function') out = rebuild(JSON.parse(src, args[1]), true);
+      } else {
+        out = fn.apply(self, args);
+        if (fn === Object.fromEntries) out = rebuild(out, false);
+      }
+      // a ready-made piece must never hand back something a shape could not have reached itself
+      if (typeof out === 'function' && !RULE.has(out) && !own.has(out)) throw new Error(what + ' gave back something shapes cannot use');
+      return plainValue(out);
+    }
 
     function callFn(f, a) {
       const env = new Env(null);
@@ -57,12 +178,12 @@
       const s = slotOf(name, env);
       if (s) return s.value;
       if (fns.has(name)) return fns.get(name);
-      if (name in GLOBALS) return GLOBALS[name];
+      if (Object.prototype.hasOwnProperty.call(GLOBALS, name)) return GLOBALS[name];   // "in" would also find constructor, __proto__, ...
       throw new Error('"' + name + '" is read before any well holds it');
     }
     function ev(e, env) {
       tick();
-      const v = evalRaw(e, env);
+      const v = plainValue(evalRaw(e, env));
       emit({ t: 'val', id: e.id, v });
       return v;
     }
@@ -73,8 +194,8 @@
         case 'Null': return null;
         case 'Undef': return undefined;
         case 'Ident': return lookup(e.name, env);
-        case 'Member': { const o = ev(e.object, env); if (o == null) throw new Error('Cannot read "' + e.prop + '" of ' + o); return o[e.prop]; }
-        case 'Index': { const o = ev(e.object, env); const i = ev(e.index, env); if (o == null) throw new Error('Cannot take an item of ' + o); return o[i]; }
+        case 'Member': { const o = ev(e.object, env); if (o == null) throw new Error('Cannot read "' + e.prop + '" of ' + o); return read(o, part(e.prop)); }
+        case 'Index': { const o = ev(e.object, env); const i = part(ev(e.index, env)); if (o == null) throw new Error('Cannot take an item of ' + o); return read(o, i); }
         case 'Unary': { const a = ev(e.arg, env); return e.op === '!' ? !a : -a; }
         case 'Binary': {
           if (e.op === '&&') { const l = ev(e.left, env); return l ? ev(e.right, env) : l; }
@@ -89,22 +210,22 @@
         }
         case 'Cond': return ev(e.test, env) ? ev(e.then, env) : ev(e.else, env);
         case 'Array': return e.items.map((x) => ev(x, env));
-        case 'Object': { const o = {}; for (const q of e.props) { const v = ev(q.value, env); o[q.key] = v; emit({ t: 'val', id: q.id, v }); } return o; }
+        case 'Object': { const o = {}; for (const q of e.props) { const v = ev(q.value, env), k = part(q.key); hook(k, v); o[k] = v; emit({ t: 'val', id: q.id, v }); } return o; }
         case 'Call': {
           let fn, self;
           const c = e.callee;
           if (c.type === 'Member') {
             self = ev(c.object, env);
             if (self == null) throw new Error('Cannot call "' + c.prop + '" on ' + self);
-            fn = self[c.prop];
+            fn = read(self, part(c.prop));
           } else if (c.type === 'Index') {
-            self = ev(c.object, env); const k = ev(c.index, env);
+            self = ev(c.object, env); const k = part(ev(c.index, env));
             if (self == null) throw new Error('Cannot call an item of ' + self);
-            fn = self[k];
+            fn = read(self, k);
           } else fn = ev(c, env);
+          plainValue(fn);
           const a = e.args.map((x) => ev(x, env));
-          if (typeof fn !== 'function') throw new Error(CG.genExpr(c) + ' is not something that can be called');
-          return fn.apply(self, a);
+          return invoke(fn, self, a, CG.genExpr(c));
         }
       }
       throw new Error('No rule for ' + e.type);
@@ -122,11 +243,11 @@
         get = () => { need(); return slot.value; };
         set = (v) => { need(); if (slot.isConst) throw new Error('"' + t.name + '" is sealed and cannot be rewritten'); slot.value = v; };
       } else if (t.type === 'Member') {
-        const o = ev(t.object, env), need = (verb) => { if (o == null) throw new Error('Cannot ' + verb + ' "' + t.prop + '" of ' + o); };
-        get = () => { need('read'); return o[t.prop]; }; set = (v) => { need('write'); o[t.prop] = v; };
+        const o = ev(t.object, env), k = part(t.prop), need = (verb) => { if (o == null) throw new Error('Cannot ' + verb + ' "' + t.prop + '" of ' + o); };
+        get = () => { need('read'); return read(o, k); }; set = (v) => { need('write'); writable(o, CG.genExpr(t.object)); writableKey(o, k); hook(k, v); o[k] = v; };
       } else if (t.type === 'Index') {
-        const o = ev(t.object, env), i = ev(t.index, env), need = (verb) => { if (o == null) throw new Error('Cannot ' + verb + ' an item of ' + o); };
-        get = () => { need('read'); return o[i]; }; set = (v) => { need('write'); o[i] = v; };
+        const o = ev(t.object, env), i = part(ev(t.index, env)), need = (verb) => { if (o == null) throw new Error('Cannot ' + verb + ' an item of ' + o); };
+        get = () => { need('read'); return read(o, i); }; set = (v) => { need('write'); writable(o, CG.genExpr(t.object)); writableKey(o, i); hook(i, v); o[i] = v; };
       } else throw new Error('An empty socket still needs a value');
       let v;
       if (s.op === '=') v = ev(s.value, env);

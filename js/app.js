@@ -74,11 +74,13 @@
   function persist() {
     if (!st.ctx) return;
     try { const w = work(), src = CG.gen(st.program), rec = { src, inputs: st.inputs, open: fn().name }, typed = $('#code').value; if (typed !== src) rec.draft = typed; w[st.ctx] = rec; localStorage.setItem(WORK, JSON.stringify(w)); } catch (e) { /* storage unavailable */ }
-    lastBuild();
+    st.fresh = false; lastBuild(); changed('edit');
   }
+  function changed(kind) { if (CG.api && typeof CG.api.onChange === 'function') CG.api.onChange(kind); }   // the share link listens
   function saved(ctx) { const e = work()[ctx]; if (!e || typeof e !== 'object' || typeof e.src !== 'string') return null; try { CG.parse(e.src); return e; } catch (err) { return null; } }
-  // JavaScript that does not parse yet is kept beside the last correct shape, so a reload does not lose the typing
-  function keepDraft() { if (!st.ctx) return; try { const w = work(); const e = saved(st.ctx) || { src: CG.gen(st.program), inputs: st.inputs, open: fn().name }; e.draft = $('#code').value; w[st.ctx] = e; localStorage.setItem(WORK, JSON.stringify(w)); } catch (e) { /* storage unavailable */ } }
+  // JavaScript that does not parse yet is kept beside the last correct shape, so a reload does not lose the typing.
+  // A shape opened from a link (st.fresh) has nothing saved yet: what is kept is that shape, never the earlier work.
+  function keepDraft() { if (!st.ctx) return; try { const w = work(); const e = (!st.fresh && saved(st.ctx)) || { src: CG.gen(st.program), inputs: st.inputs, open: fn().name }; e.draft = $('#code').value; w[st.ctx] = e; localStorage.setItem(WORK, JSON.stringify(w)); st.fresh = false; } catch (e) { /* storage unavailable */ } }
   function forget(ctx) { try { const w = work(); delete w[ctx]; localStorage.setItem(WORK, JSON.stringify(w)); } catch (e) { /* storage unavailable */ } }
   function lastBuild() { const sel = $('#examples'); if (!sel) return; let o = sel.querySelector('option[value="last"]'); if (saved('free')) { if (!o) { o = document.createElement('option'); o.value = 'last'; o.textContent = 'Your last build'; sel.appendChild(o); } } else if (o) o.remove(); }
   function snapshot() { st.undo.push(JSON.stringify({ p: st.program, fi: st.fi, inputs: st.inputs })); if (st.undo.length > 200) st.undo.shift(); }
@@ -114,20 +116,26 @@
     if (!o.fromCode && !(st.codeBad && o.keepDraft)) { $('#code').value = CG.gen(st.program); codeMsg('', true); st.codeBad = false; }
     render(); palette(); lexicon(); runPanel();
   }
+  // ex: { src, inputs, open, ctx, shared, from }. shared: opened from a link, so nothing saved for ctx is applied to it and
+  // nothing is written for it until the learner changes it. from: where the shape came from (a reading puzzle), for Share.
   function load(ex) {
+    flushCode();   // typing still waiting belongs to what was open until now, and is kept there
+    clearTimeout(codeTimer); codeTimer = null;
     st.program = CG.parse(ex.src); CG.sigilReset(); CG.sigilPlan(CG.names(st.program));
     st.inputs = {};   // Run values: a list of typed texts per shape; anything else (damaged saved work) is dropped
     const given = ex.inputs && typeof ex.inputs === 'object' ? ex.inputs : {};
     for (const k of Object.keys(given)) if (Array.isArray(given[k]) && given[k].every((x) => typeof x === 'string' || typeof x === 'number')) st.inputs[k] = given[k].map(String);
     st.fi = Math.max(0, st.program.functions.findIndex((f) => f.name === ex.open));
     st.sel = null; st.cur = null; st.undo = []; st.view = null; st.prevIds = new Set(); st.ctx = ex.ctx || null; st.codeBad = false;
+    st.fresh = !!ex.shared; st.from = ex.from || null;
     if (!fn().body.body.length) st.cur = { b: fn().body.id, i: 0 };
     refresh();
-    const e = st.ctx ? work()[st.ctx] : null;   // typing that did not parse when it was left
+    const e = st.ctx && !ex.shared ? work()[st.ctx] : null;   // typing that did not parse when it was left
     if (e && typeof e === 'object' && typeof e.draft === 'string' && e.src === ex.src) {
       $('#code').value = e.draft;
       try { CG.parse(e.draft); fromCode(); st.undo = []; } catch (err) { st.codeBad = true; codeMsg(err.message + '. The shape still shows the last correct version.'); $('#codeCard').classList.remove('shut'); }
     }
+    changed('load');
   }
   function openShape(i) { flushCode(); st.fi = i; st.sel = null; st.cur = null; st.view = null; st.prevIds = new Set(); refresh({ keepDraft: true }); }
   function focusStmt(id) { // after a change: go to what still needs doing
@@ -160,13 +168,19 @@
     $('#scene').querySelectorAll('.nd').forEach((g) => { ids.add(g.dataset.id); if (st.prevIds.size && !st.prevIds.has(g.dataset.id)) g.classList.add('born'); });
     st.prevIds = ids;
     const b = S.box, v = st.view;
-    const chh = $('#canvas').clientHeight || 600, hid = v ? Math.min((CG.api && CG.api.padBottom) || 0, chh * 0.4) * (v.h / chh) : 0;  // part of the view under the lesson coach
+    const chh = $('#canvas').clientHeight || 600, hid = v ? coachPad(chh) * (v.h / chh) : 0;  // part of the view under the lesson coach
     if (!v || b.x < v.x || b.y < v.y || b.x + b.w > v.x + v.w || b.y + b.h > v.y + v.h - hid) fit(); else applyView();
     paintSel();
   }
+  // Room the lesson coach takes over the bottom of the canvas. On narrow screens the coach sits below the canvas
+  // (style.css), so it covers nothing there however tall its feedback grows.
+  function coachPad(ch) {
+    const pad = (CG.api && CG.api.padBottom) || 0;
+    return pad && getComputedStyle($('#coach')).position === 'absolute' ? Math.min(pad, ch * 0.4) : 0;
+  }
   function fit() {
     const svg = $('#canvas'), cw = svg.clientWidth || 900, ch = svg.clientHeight || 600, b = st.scene.box;
-    const pad = Math.min((CG.api && CG.api.padBottom) || 0, ch * 0.4);   // room for the lesson coach at the bottom
+    const pad = coachPad(ch);   // room for the lesson coach at the bottom
     const s = Math.min(cw / b.w, (ch - pad) / b.h, 1.5), w = cw / s, h = ch / s;
     st.view = { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - (ch - pad) / s / 2, w, h }; applyView();
   }
@@ -407,7 +421,8 @@
     if (!f.params.length) box.innerHTML = '<div class="empty" style="color:var(--dim)">This shape takes nothing in.</div>';
     $('#result').innerHTML = '';
   }
-  function readArgs() { const f = fn(); return f.params.map((p, i) => { try { return new Function('"use strict"; return (' + ((st.inputs[f.name] || [])[i] || 'undefined') + ');')(); } catch (e) { throw new Error('the value for "' + p + '" is not valid: ' + e.message); } }); }
+  // Run values are read as plain data (CG.value), never run as code: a shape opened from a link may carry them.
+  function readArgs() { const f = fn(); return f.params.map((p, i) => { try { return CG.value(String((st.inputs[f.name] || [])[i] || '')); } catch (e) { throw new Error('the value for "' + p + '" is not valid: ' + e.message); } }); }
   // the shape on screen must be what the JavaScript pane says before anything is run or judged
   function ready() {
     flushCode();
@@ -426,24 +441,11 @@
       else say('The shape "' + g.name + '", which this one uses, still has an empty socket.');
       return null;
     }
-    let args, args2;
-    try { args = readArgs(); args2 = readArgs(); } catch (e) { $('#result').innerHTML = `<span class="bad">${esc(e.message)}</span>`; return null; }
-    const t = CG.run(st.program, f.name, args);
-    // Cross-check against the real JavaScript only when the traced run finished: an endless ring would freeze the page.
-    const native = () => new Function('"use strict";\n' + CG.gen(st.program) + '\nreturn ' + f.name + ';')().apply(null, args2);
-    if (t.error) {
-      // A run that stopped is compared too, unless JavaScript itself could run on for ever or reach things this language does not have.
-      t.check = 'skip';
-      if (!/never ends|before any well holds it/.test(t.error)) {
-        let threw = false; try { t.real = native(); } catch (e) { threw = true; }
-        if (!threw) t.check = 'diff'; else if (!CG.same(args, args2)) { t.check = 'diff'; t.realError = 'the same stop, but after changing its inputs differently'; }
-      }
-      return t;
-    }
-    try { t.real = native(); } catch (e) { t.realError = e.message || String(e); }
-    // the same answer, and the same changes made to whatever was passed in
-    t.check = t.realError ? 'diff' : CG.same(t.result, t.real) && CG.same(args, args2) ? 'ok' : 'diff';
-    return t;
+    let args;
+    try { args = readArgs(); } catch (e) { $('#result').innerHTML = `<span class="bad">${esc(e.message)}</span>`; return null; }
+    // Only the guarded interpreter runs a shape. The JavaScript beside it is never run by the page itself: a shape can come
+    // from a link, and JavaScript run directly could reach everything the page can.
+    return CG.run(st.program, f.name, args);
   }
   function stopRun(clear) {
     st.token = null;
@@ -487,9 +489,7 @@
   function finish() {
     const t = st.trace, c = $('#canvas'); c.classList.remove('running'); c.classList.add('ran');
     $('#scene').querySelectorAll('.now').forEach((x) => x.classList.remove('now'));
-    let h = t.error ? `<span class="bad">stopped: ${esc(t.error)}</span>` : `<span class="ok">leaves with ${esc(CG.show(t.result))}</span>`;
-    h += t.check === 'skip' ? '' : t.check === 'ok' ? `\n<span class="dimmer">✓ same as running the JavaScript directly</span>` : `\n<span class="bad">≠ the JavaScript run directly gave ${esc(t.realError ? 'an error: ' + t.realError : CG.show(t.real))}</span>`;
-    $('#result').innerHTML = h;
+    $('#result').innerHTML = t.error ? `<span class="bad">stopped: ${esc(t.error)}</span>` : `<span class="ok">leaves with ${esc(CG.show(t.result))}</span>`;
     if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) say(t.error ? 'stopped: ' + t.error : 'leaves with ' + CG.show(t.result));   // the Run box is off screen on a phone
   }
   function lit(sel) { const els = $('#scene').querySelectorAll(sel); els.forEach((x) => x.classList.add('lit')); return els; }
@@ -563,10 +563,14 @@
   // ---------------------------------------------------------------- pointer: select, pan, zoom, drag a stroke
   function svgPoint(evt) { const svg = $('#canvas'), pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
   function wirePointer() {
-    const svg = $('#canvas'); let down = null;
+    const svg = $('#canvas'); let down = null, lastTap = null;
+    const openByName = (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0) openShape(i); };
+    // A touch that starts on a glyph belongs to the glyph (tap, drag, double tap), never to page scrolling. Browsers do not
+    // apply touch-action to the parts of an SVG, so the canvas (touch-action: pan-y on a phone) claims such a touch here.
+    svg.addEventListener('touchstart', (e) => { if (e.cancelable && e.target.closest && e.target.closest('.nd')) e.preventDefault(); }, { passive: false });
     svg.addEventListener('pointerdown', (e) => {
       const nd = e.target.closest('.nd'), ins = e.target.closest('.ins');
-      down = { x: e.clientX, y: e.clientY, nd, ins, view: Object.assign({}, st.view), moved: false, drag: null };
+      down = { x: e.clientX, y: e.clientY, nd, ins, view: Object.assign({}, st.view), moved: false, drag: null, touch: e.pointerType === 'touch' };
       svg.setPointerCapture(e.pointerId);
     });
     svg.addEventListener('pointermove', (e) => {
@@ -599,13 +603,26 @@
       const d = down; down = null; svg.classList.remove('panning', 'dragging');
       if (d.drag) { d.drag.ghost.remove(); if (d.drag.target) moveStmt(d.drag.id, d.drag.target); else $('#scene').querySelectorAll('.ins.near').forEach((x) => x.classList.remove('near')); return; }
       if (d.moved) return;
+      // the browser makes no dblclick from a touch the glyph claimed, so a double tap that opens a shape is counted here
+      const open = d.touch && d.nd && d.nd.dataset.open;
+      if (open && lastTap && lastTap.open === open && e.timeStamp - lastTap.t < 450) { lastTap = null; openByName(open); return; }
+      lastTap = open ? { open, t: e.timeStamp } : null;
       if (d.nd && d.nd.dataset.sel) { st.sel = d.nd.dataset.sel; st.cur = null; }
       else if (d.ins) { st.cur = { b: d.ins.dataset.b, i: +d.ins.dataset.i }; st.sel = null; }
       else { st.sel = null; st.cur = null; }
       paintSel();
     };
-    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-    svg.addEventListener('dblclick', (e) => { const at = document.elementFromPoint(e.clientX, e.clientY), nd = at && at.closest('.nd'); if (nd && nd.dataset.open) { const i = st.program.functions.findIndex((f) => f.name === nd.dataset.open); if (i >= 0) openShape(i); } });
+    svg.addEventListener('pointerup', up);
+    // The browser took the gesture over (on a phone: a vertical swipe that scrolls the page, see touch-action in style.css).
+    // It was not a tap, so nothing is selected or cleared, a stroke being dragged stays where it was, and the few pixels
+    // the shape was panned before the browser decided are put back.
+    svg.addEventListener('pointercancel', () => {
+      if (!down) return;
+      const d = down; down = null; lastTap = null; svg.classList.remove('panning', 'dragging');
+      if (d.drag) { d.drag.ghost.remove(); $('#scene').querySelectorAll('.ins.near').forEach((x) => x.classList.remove('near')); }
+      else if (d.moved && d.view && d.view.w) { st.view = d.view; applyView(); }
+    });
+    svg.addEventListener('dblclick', (e) => { const at = document.elementFromPoint(e.clientX, e.clientY), nd = at && at.closest('.nd'); if (nd && nd.dataset.open) openByName(nd.dataset.open); });
     svg.addEventListener('wheel', (e) => {
       e.preventDefault();
       const p = svgPoint(e), k = e.deltaY > 0 ? 1.12 : 1 / 1.12, v = st.view;
@@ -653,7 +670,8 @@
     window.addEventListener('resize', () => { if (st.scene) fit(); });
     wirePointer(); legend();
     const pick = Number(new URLSearchParams(location.search).get('ex') || 0);
-    sel.value = pick; load(Object.assign({ ctx: 'free' }, EXAMPLES[pick] || EXAMPLES[0]));
+    const hasShare = location.hash.slice(0, 3) === '#s=';
+    sel.value = pick; load(Object.assign({ ctx: 'free', shared: hasShare }, EXAMPLES[pick] || EXAMPLES[0]));
   }
   // Put one case in front of the learner: the judged shape is opened, given exactly these values, and any earlier run is cleared.
   function showCase(name, args) {
@@ -663,7 +681,7 @@
     return true;
   }
   function watch(name, args) { if (args && showCase(name, args)) play(); }
-  CG.api = { st, say, runPanel, runLock: null, padBottom: 0, fit, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
-    load: (src, inputs, open, ctx) => load({ src, inputs: inputs || {}, open, ctx }), addStroke, putValue, opClick, play, step, del, undo, examples: EXAMPLES, select: (id) => { st.sel = id; st.cur = null; paintSel(); }, cursor: (b, i) => { st.cur = { b, i }; st.sel = null; paintSel(); }, prepare };
+  CG.api = { st, say, runPanel, runLock: null, shareLock: null, padBottom: 0, onChange: null, fit, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
+    load: (src, inputs, open, ctx, how) => load(Object.assign({}, how || {}, { src, inputs: inputs || {}, open, ctx })), flush: flushCode, addStroke, putValue, opClick, play, step, del, undo, examples: EXAMPLES, select: (id) => { st.sel = id; st.cur = null; paintSel(); }, cursor: (b, i) => { st.cur = { b, i }; st.sel = null; paintSel(); }, prepare };
   init();
 })();

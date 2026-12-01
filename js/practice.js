@@ -4,7 +4,7 @@
   'use strict';
   const CG = window.CG;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const evalArgs = (c) => c.map((s) => new Function('"use strict"; return (' + s + ');')());
+  const evalArgs = (c) => c.map((s) => CG.value(s));   // plain data, read the same way as the Run values
   // a repair by moving: the same strokes as the original, in other places
   const bag = (fn) => { const out = []; CG.walk(fn.body, (n) => { if (!CG.STATEMENTS.has(n.type)) return; out.push(n.type === 'If' ? 'If ' + CG.genExpr(n.test) + (n.else ? ' else' : '') : n.type === 'While' ? 'While ' + CG.genExpr(n.test) : n.type === 'ForOf' ? 'ForOf ' + n.name + ' ' + CG.genExpr(n.iter) : n.type === 'For' ? 'For' : CG.genNode(n)); }); return out.sort().join('\n'); };
   const movesOnly = (prog, f, ex) => { const orig = CG.parse(ex.src).functions.find((x) => x.name === ex.fn); return bag(orig) === bag(f) ? '' : 'This one is solved by moving a stroke, not by adding or changing strokes. Press Start over to get the original back.'; };
@@ -247,7 +247,7 @@
       for (const g of fns) { const was = vals[g.name]; if (Array.isArray(was) && was.length === g.params.length && was.every((x) => typeof x === 'string')) inputs[g.name] = was.slice(); }
       if (fns.some((g) => g.name === kept.open)) shown = kept.open;
     }
-    api.load(kept ? kept.src : ex.src || blank(ex.fn, ex.params), inputs, shown, ctx);
+    api.load(kept ? kept.src : ex.src || blank(ex.fn, ex.params), inputs, shown, ctx, ex.kind === 'read' ? { from: { read: ex.id } } : null);
     code.classList.toggle('shut', !st.codeBad); code.classList.toggle('locked', ex.kind === 'read');
     api.runLock = ex.kind === 'read' ? () => (answered ? '' : 'Read the shape and answer first. Then it will run.') : null;
     $('#examples').value = '';
@@ -276,7 +276,7 @@
     const ex = EX[cur], raw = $('#pAnswer').value.trim();
     if (!raw) return;
     const actual = readAnswer(ex, CG.parse(ex.src));   // judged against the shape as given, whatever has been changed since
-    let mine; try { mine = new Function('"use strict"; return (' + raw + ');')(); } catch (e) { mine = raw; }
+    let mine; try { mine = CG.value(raw); } catch (e) { mine = raw; }
     const right = CG.same(mine, actual) || String(raw).toLowerCase() === String(CG.show(actual)).toLowerCase() || (typeof actual === 'string' && raw === actual);
     answered = true; $('#codeCard').classList.remove('locked');
     const what = ex.ask === 'turns' ? 'It goes round ' + actual + (actual === 1 ? ' time' : ' times') : 'It leaves with ' + CG.show(actual);
@@ -284,7 +284,7 @@
     draw(right ? `<span class="ok">Right. ${esc(what)}. Watch it run.</span>` : `<span class="bad">Not this time. ${esc(what)}. Watch the run and find where your reading went another way.</span>`);
     $('#pAnswer').value = raw; fillSelect();
     // the run that is shown is the shape that was asked about, even if it has been changed since
-    const inputs = {}; inputs[ex.fn] = ex.args.slice(); api.load(ex.src, inputs, ex.fn, null);
+    const inputs = {}; inputs[ex.fn] = ex.args.slice(); api.load(ex.src, inputs, ex.fn, null, { from: { read: ex.id } });
     api.play();
   }
   function checkBuild() {
@@ -303,8 +303,19 @@
   $('#practice').onchange = (e) => open(+e.target.value);
   $('#examples').addEventListener('change', () => open(-1));
   $('#codeCard .cardhead').addEventListener('click', () => { const c = $('#codeCard'); if (c.classList.contains('locked')) { api.say('The JavaScript stays hidden until you have answered.'); return; } c.classList.toggle('shut'); });
+  // A reading puzzle's shape is its question. Until the puzzle is solved it is not shared, even after a wrong answer, and
+  // even after the puzzle card is closed while its shape is still on screen (another shape opened replaces it).
+  api.shareLock = () => {
+    const id = st.from && st.from.read;
+    if (!id || done[id]) return '';
+    if (cur >= 0 && EX[cur].id === id) return answered ? 'That answer was not right yet. Answer the puzzle first. Then its shape can be shared.' : 'Answer the puzzle first. Then its shape can be shared.';
+    return 'This shape is a reading puzzle you have not solved yet. Solve it first, or open another shape to share.';
+  };
   fillSelect();
   CG.practice.open = open; CG.practice.progress = () => done;
+  // ?p= opens a puzzle, unless the address also holds a share link: that is opened first (share.js), and only if it cannot
+  // be opened does the usual start, this included, go ahead
   const want = new URLSearchParams(location.search).get('p');
-  if (want != null) open(Math.max(0, EX.findIndex((x) => x.id === want)));
+  CG.practice.boot = () => { if (want != null) open(Math.max(0, EX.findIndex((x) => x.id === want))); };
+  if (!/^#s=/.test(location.hash)) CG.practice.boot();
 })();

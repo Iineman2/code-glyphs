@@ -183,7 +183,9 @@
     if (CG.practice && CG.practice.open) CG.practice.open(-1);
     api.runLock = null; api.padBottom = 190;
     $('#coach').hidden = false; $('#examples').value = ''; $('#codeCard').classList.add('shut');
-    go(page || 0, false, true); fill();
+    // on a phone the coach sits below the canvas (style.css): bring it into view once, when a lesson opens
+    go(page || 0, false, true).then(() => { const c = $('#coach'); if (li === i && !c.hidden && getComputedStyle(c).position === 'static') c.scrollIntoView({ block: 'nearest' }); });
+    fill();
   }
   function close() {
     token = null; li = -1; api.padBottom = 0; $('#coach').hidden = true; $('#hand').hidden = true; clearSpots(); fill();
@@ -259,6 +261,9 @@
   });
   fill();
   CG.lessons.open = open; CG.lessons.close = () => { if (li >= 0) close(); }; CG.lessons.state = () => ({ li, pi, busy, waited, solved }); CG.lessons.progress = () => save;
+  // ?l= opens a lesson (and moves the saved place to it), unless the address also holds a share link: that is opened first
+  // (share.js), and only if it cannot be opened does the usual start, this included, go ahead
   const q = new URLSearchParams(location.search);
-  if (q.get('l') != null) open(Math.max(0, LESSONS.findIndex((x) => x.id === q.get('l'))), +(q.get('page') || 0));
+  CG.lessons.boot = () => { if (q.get('l') != null) open(Math.max(0, LESSONS.findIndex((x) => x.id === q.get('l'))), +(q.get('page') || 0)); };
+  if (!/^#s=/.test(location.hash)) CG.lessons.boot();
 })();

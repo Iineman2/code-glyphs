@@ -12,7 +12,7 @@
 
   const SITE = window.CG_SITE || {};
   const HERO = 'function collatz(n) {\n  let steps = 0;\n  while (n !== 1) {\n    if (n % 2 === 0) {\n      n = n / 2;\n    } else {\n      n = 3 * n + 1;\n    }\n    steps += 1;\n  }\n  return steps;\n}\n';
-  function show() {
+  function show(note) {   // note: a line shown at the top, e.g. why a share link could not be opened
     const L = CG.lessons.LESSONS, EX = CG.practice.EX, lp = CG.lessons.progress(), pp = CG.practice.progress();
     const nextLesson = L.findIndex((l) => !lp.done[l.id]), lessonsDone = L.filter((l) => lp.done[l.id]).length;
     // where the learner last was, if that lesson is not finished; otherwise the first unfinished lesson
@@ -22,7 +22,7 @@
     const starCount = EX.reduce((a, x) => a + (pp[x.id] || 0), 0), starMax = EX.reduce((a, x) => a + (x.kind === 'read' ? 1 : 3), 0);
     let hero = '';
     try { hero = CG.miniSVG(CG.parse(HERO).functions[0], 150); } catch (e) { hero = ''; }
-    let h = `<div class="hbox"><button id="hClose" title="Close">×</button>`
+    let h = `<div class="hbox"><button id="hClose" title="Close">×</button>` + (typeof note === 'string' && note ? `<p class="hnote">${esc(note)}</p>` : '')
       + `<div class="hhero"><div>${hero}</div><div><h1>Code Glyphs</h1><p class="htag">Programs you can see. Build them by placing shapes, run them, and watch where they go.</p>`
       + `<div class="hbtns"><button id="hStart" class="primary">${resume === 0 && !page && !lessonsDone ? 'Start with lesson 1' : resume < 0 ? 'Go to the puzzles' : 'Continue: lesson ' + (resume + 1)}</button><button id="hFree">Build freely</button></div></div></div>`
       + `<h2>Lessons <span>${lessonsDone} of ${L.length} done</span></h2><div class="hgrid">`
