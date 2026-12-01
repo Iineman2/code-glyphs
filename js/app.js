@@ -20,7 +20,7 @@
   ];
 
   const st = { program: null, fi: 0, sel: null, cur: null, labels: true, undo: [], inputs: {}, scene: null, view: null, idx: new Map(),
-    prevIds: new Set(), nodeById: {}, badges: {}, ticks: {}, trace: null, ti: 0, token: null };
+    prevIds: new Set(), nodeById: {}, badges: {}, ticks: {}, trace: null, ti: 0, token: null, hold: null, passed: -1 };
   const fn = () => st.program.functions[st.fi];
   window.CGapp = st; // for inspection and tests
 
@@ -447,30 +447,59 @@
     // from a link, and JavaScript run directly could reach everything the page can.
     return CG.run(st.program, f.name, args);
   }
-  function stopRun(clear) {
+  // Whoever follows a run (a lesson that asks about it) is told at once, not on a timer: CG.api.onClear() when the run on
+  // screen is thrown away without a new one taking its place, CG.api.onFinish() when a run has been shown to its end.
+  // A mistake in a listener must never break the editor.
+  function tell(what) { const f = CG.api && CG.api[what]; if (typeof f === 'function') { try { f(); } catch (e) { console.error(e); } } }
+  // starting: the run is cleared only because the next one begins right now (begin), which is not told as a clearing
+  function stopRun(clear, starting) {
     st.token = null;
     if (clear) {
-      st.trace = null; st.ti = 0;
-      const c = $('#canvas'); c.classList.remove('ran', 'running');
-      $('#scene').querySelectorAll('.lit,.now').forEach((x) => x.classList.remove('lit', 'now'));
+      st.trace = null; st.ti = 0; st.hold = null; st.passed = -1; st.given = null;
+      const c = $('#canvas'); c.classList.remove('ran', 'running', 'held');
+      $('#scene').querySelectorAll('.lit,.now,.ask').forEach((x) => x.classList.remove('lit', 'now', 'ask', 'aim'));
       $('#overlay').innerHTML = ''; st.badges = {}; st.ticks = {};
       const r = $('#result'); if (r) r.innerHTML = '';
+      if (!starting) tell('onClear');
     }
   }
   function begin() {
-    stopRun(true); const t = prepare(); if (!t) return false;
+    stopRun(true, true); const t = prepare(); if (!t) return false;
     st.trace = t; st.ti = 0; $('#canvas').classList.add('running');
+    st.given = fn().params.map((p, i) => { const v = (st.inputs[fn().name] || [])[i]; return v == null ? '' : String(v); });   // the Run values this run was made from
     if (t.error) $('#result').innerHTML = `<span class="bad">stopped: ${esc(t.error)}</span>\n<span class="dimmer">Showing how the run went.</span>`;   // say it now, not after the replay
     return true;
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A lesson can have the replay stop just before one event: CG.api.hold = { when(event) -> yes or no, then(), msg }.
+  // The shape stays lit as far as the run got (st.hold is the place) until CG.api.resume(), or until anything clears the run.
+  function holdHere() {
+    const h = CG.api.hold, e = st.trace.events[st.ti];
+    if (!h || !e || st.passed === st.ti || !h.when(e)) return false;
+    st.token = null; st.hold = st.ti; $('#canvas').classList.add('held'); h.then();
+    return true;
+  }
+  // Run or Step while the replay waits: whoever asked for the stop says what to do. If nobody is asking any more, the run goes on.
+  function waiting() {
+    if (st.hold == null) return false;
+    if (CG.api.hold) { say(CG.api.hold.msg); return true; }
+    st.passed = st.hold; st.hold = null; $('#canvas').classList.remove('held');
+    return false;
+  }
+  function resume() {
+    if (st.hold == null) return Promise.resolve();
+    st.passed = st.hold; st.hold = null; $('#canvas').classList.remove('held');
+    return play();
+  }
   async function play() {
     const lock = CG.api.runLock && CG.api.runLock(); if (lock) { say(lock); return; }
     if (!ready()) return;
+    if (waiting()) return;
     if (!st.trace || st.ti >= st.trace.events.length) { if (!begin()) return; }
     const my = (st.token = {}), ev = st.trace.events;
     const scale = Math.min(1, 500 / Math.max(1, ev.length));
     while (st.ti < ev.length && st.token === my) {
+      if (holdHere()) return;
       const speed = Number($('#speed').value) || 1;
       const d = apply(ev[st.ti++], true, scale / speed);
       if (d) await sleep(d * scale / speed);
@@ -480,17 +509,19 @@
   function step() {
     const lock = CG.api.runLock && CG.api.runLock(); if (lock) { say(lock); return; }
     if (!ready()) return;
+    if (waiting()) return;
     st.token = null;
     if (!st.trace || st.ti >= st.trace.events.length) { if (!begin()) return; }
     const ev = st.trace.events;
-    while (st.ti < ev.length) { const e = ev[st.ti++]; apply(e, true, 1); const nx = ev[st.ti]; if (nx && nx.t === 'edge' && e.t !== 'edge') break; }
+    while (st.ti < ev.length) { if (holdHere()) return; const e = ev[st.ti++]; apply(e, true, 1); const nx = ev[st.ti]; if (nx && nx.t === 'edge' && e.t !== 'edge') break; }
     if (st.ti >= ev.length) finish();
   }
   function finish() {
-    const t = st.trace, c = $('#canvas'); c.classList.remove('running'); c.classList.add('ran');
+    const t = st.trace, c = $('#canvas'); c.classList.remove('running'); c.classList.add('ran'); st.token = null;
     $('#scene').querySelectorAll('.now').forEach((x) => x.classList.remove('now'));
     $('#result').innerHTML = t.error ? `<span class="bad">stopped: ${esc(t.error)}</span>` : `<span class="ok">leaves with ${esc(CG.show(t.result))}</span>`;
     if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) say(t.error ? 'stopped: ' + t.error : 'leaves with ' + CG.show(t.result));   // the Run box is off screen on a phone
+    tell('onFinish');
   }
   function lit(sel) { const els = $('#scene').querySelectorAll(sel); els.forEach((x) => x.classList.add('lit')); return els; }
   const q = (s) => String(s).replace(/"/g, '\\"');
@@ -681,7 +712,7 @@
     return true;
   }
   function watch(name, args) { if (args && showCase(name, args)) play(); }
-  CG.api = { st, say, runPanel, runLock: null, shareLock: null, padBottom: 0, onChange: null, fit, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
+  CG.api = { st, say, runPanel, runLock: null, shareLock: null, hold: null, resume, clear: () => stopRun(true), playing: () => st.token != null || st.hold != null, onClear: null, onFinish: null, padBottom: 0, onChange: null, fit, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
     load: (src, inputs, open, ctx, how) => load(Object.assign({}, how || {}, { src, inputs: inputs || {}, open, ctx })), flush: flushCode, addStroke, putValue, opClick, play, step, del, undo, examples: EXAMPLES, select: (id) => { st.sel = id; st.cur = null; paintSel(); }, cursor: (b, i) => { st.cur = { b, i }; st.sel = null; paintSel(); }, prepare };
   init();
 })();

@@ -13,12 +13,16 @@
   const SITE = window.CG_SITE || {};
   const HERO = 'function collatz(n) {\n  let steps = 0;\n  while (n !== 1) {\n    if (n % 2 === 0) {\n      n = n / 2;\n    } else {\n      n = 3 * n + 1;\n    }\n    steps += 1;\n  }\n  return steps;\n}\n';
   function show(note) {   // note: a line shown at the top, e.g. why a share link could not be opened
+    // Nothing goes on playing, or waiting at a fork, behind Home, and no lesson page starts a run by itself there.
+    if (CG.api.playing()) CG.api.clear();
+    if (CG.lessons.rest) CG.lessons.rest();
     const L = CG.lessons.LESSONS, EX = CG.practice.EX, lp = CG.lessons.progress(), pp = CG.practice.progress();
     const nextLesson = L.findIndex((l) => !lp.done[l.id]), lessonsDone = L.filter((l) => lp.done[l.id]).length;
     // where the learner last was, if that lesson is not finished; otherwise the first unfinished lesson
     const atI = lp.at ? L.findIndex((l) => l.id === lp.at.l) : -1;
     const resume = atI >= 0 && !lp.done[L[atI].id] ? atI : nextLesson;
-    const page = resume >= 0 && resume === atI && lp.at.p < L[resume].pages.length ? lp.at.p : 0;
+    // a saved page past the end of its lesson (the lesson has lost a page since) is its last page, not its first
+    const page = resume >= 0 && resume === atI ? Math.min(lp.at.p, L[resume].pages.length - 1) : 0;
     const starCount = EX.reduce((a, x) => a + (pp[x.id] || 0), 0), starMax = EX.reduce((a, x) => a + (x.kind === 'read' ? 1 : 3), 0);
     let hero = '';
     try { hero = CG.miniSVG(CG.parse(HERO).functions[0], 150); } catch (e) { hero = ''; }
@@ -44,12 +48,17 @@
     el.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => CG.practice.open(+b.dataset.p); });
   }
   function hide() { $('#home').hidden = true; }
-  CG.home = { show, hide };
+  // The page opens on Home unless its address asks for something of ours: a lesson, a puzzle or an example. Anything else
+  // in the address changes nothing: itch.io adds ?v=… to the page it embeds, and links from elsewhere add ?utm_source=… or ?fbclid=….
+  const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex'].some((k) => q.has(k)); };
+  CG.home = { show, hide, asked };
   $('#homeBtn').onclick = show;
   $('#examples').addEventListener('change', hide);
   // one count per visit: a visit is a new browser tab session. "visit-2" and later mean someone came back.
   let visit = 0;
   try { if (!sessionStorage.getItem('codeglyphs.session')) { sessionStorage.setItem('codeglyphs.session', '1'); visit = (+localStorage.getItem('codeglyphs.visits') || 0) + 1; localStorage.setItem('codeglyphs.visits', String(visit)); } } catch (e) { visit = 0; }
   if (visit) CG.track('visit', { id: visit >= 3 ? '3plus' : String(visit) });
-  if (!location.search) show();
+  // A share link (#s=…) is opened by share.js, which loads next: it shows the shape, or, if the link cannot be opened and
+  // nothing else was asked for, Home with the reason. Home is not put up first only to be taken away again.
+  if (!asked() && location.hash.slice(0, 3) !== '#s=') show();
 })();

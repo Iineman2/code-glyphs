@@ -1,5 +1,6 @@
 // Code Glyphs · lessons: from "what is a shape" upwards. Each lesson names the parts, then builds a shape in front of you
-// by driving the real editor one move at a time, then hands you a similar shape to build yourself.
+// by driving the real editor one move at a time, then hands you a similar shape to build yourself. In lesson 6 the replay
+// also stops at the fork and asks which path will light, before it shows it.
 (function () {
   'use strict';
   const CG = window.CG;
@@ -73,8 +74,8 @@
       { text: 'On the yes path: write n × 2 into the well.', act: [S('write'), V('a'), OP('*'), V('n'), ...NUM(2)] },
       { text: 'I click the dot on the no path to put the cursor there, and write n + 1 into the same well.', act: [{ cur: (p) => ({ b: all(p, 'If')[0].else.id, i: 0 }) }, S('write'), V('a'), OP('+'), V('n'), ...NUM(1)] },
       { text: 'Below the fork the two paths are one again. I click the last dot on the spine and place the exit.', act: [END('fee'), S('exit'), V('a')] },
-      { text: 'With 12 the right side runs. Exactly one side of a fork runs each time.', act: RUN(12) },
-      { text: 'With 4 the left side runs.', act: RUN(4) },
+      // predict: the replay stops at the fork and the learner calls the path, once for each set of Run values (one input differs)
+      { text: 'Now you call it before it happens. Press <b>Run</b>: the pulse stops at the fork and waits for your call.', predict: { rounds: [['12'], ['4']], done: 'The values on the wires of the question already say which side will light, before the pulse gets there. Exactly one side of a fork runs each time.' } },
       { text: 'If n is even, leave with n ÷ 2. Otherwise leave with n × 3 + 1. Use a fork and one exit. (n % 2 is what is left over when n is divided by 2.)', task: { fn: 'next', params: ['n'], must: (prog, f) => (all(f, 'If').some((x) => x.else && x.then.body.length && x.else.body.length) ? (all(f, 'Return').length === 1 ? '' : 'Use one exit, placed below the fork.') : 'Use a fork: a gate with a path for no as well, and a stroke on each path.'), cases: [['6'], ['7']], hidden: [['1'], ['10'], ['0']], hint: 'A well, then a fork asking n % 2 = 0. Write n ÷ 2 into the well on the yes side and n × 3 + 1 on the no side. Exit with the well below the fork.' } },
     ] },
     { id: 'l7', title: 'Rings: going round', fn: 'sumTo', inputs: ['4'], src: 'function sumTo(n) {\n}\n', expect: 'function sumTo(n) {\n  let a = 0;\n  let b = 1;\n  while (b <= n) {\n    a += b;\n    b += 1;\n  }\n  return a;\n}\n', pages: [
@@ -117,10 +118,26 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const KEY = 'codeglyphs.lessons.v1';
-  let save = { done: {}, at: null };
-  try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* fresh start */ }
-  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* private mode */ } };
+  // What is kept in this browser: { done: { lesson id: 1 }, at: { l: lesson id, p: page } or null, pred: { lesson id: [the
+  // first call of each round: 1 right, 0 not] } }. What is found there may be damaged, written by hand, or left by an
+  // older version, so only parts of exactly that form are taken over; anything else starts empty.
+  const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+  function kept(raw) {
+    const o = plain(raw) ? raw : {}, done = {}, pred = {}, has = (x, k) => Object.prototype.hasOwnProperty.call(x, k);
+    for (const l of LESSONS) {
+      if (plain(o.done) && has(o.done, l.id) && o.done[l.id]) done[l.id] = 1;
+      if (plain(o.pred) && has(o.pred, l.id) && Array.isArray(o.pred[l.id])) pred[l.id] = o.pred[l.id].map((x) => (x === 1 || x === 0 ? x : null));
+    }
+    const at = plain(o.at) && typeof o.at.l === 'string' && Number.isInteger(o.at.p) && o.at.p >= 0 ? { l: o.at.l, p: o.at.p } : null;
+    return { done, at, pred };
+  }
+  let save = kept(null);
+  try { save = kept(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* fresh start */ }
+  const store =() => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* private mode */ } };
   let li = -1, pi = 0, token = null, busy = false, waited = false, solved = false, taskMsg = '', failed = null;
+  // on a page with predict: { k: the round, phase: ready | run | ask | show | gap | done, taken, why, held: the replay that
+  // waits { trace, at }, timer: what starts by itself next, res: [{ ok, said, taken, why, seen }] }
+  let pred = null;
 
   function findTool(a) { return [...$('#' + a.tool).querySelectorAll('button')].find((b) => b.title === a.pick || (b.querySelector('small') && b.querySelector('small').textContent === a.pick)); }
   async function hand(el) {
@@ -150,6 +167,122 @@
     for (const a of page.act || []) { if (anim && token !== my) return; await exec(a, anim, my); }
   }
   const L = () => LESSONS[li];
+
+  // ---------------------------------------------------------------- a page with predict: call the path before it lights
+  // The replay stops at the page's fork just before its question is answered: the values on its wires are tagged, the
+  // answer is not. The learner says which way it will go, the replay goes on and shows it, then one input is changed and
+  // the same is asked again. What was called first, right or not, is counted once per round and kept (save.pred).
+  const pace = () => 1 / (Number($('#speed').value) || 1);
+  const gate = () => { const f = st.program.functions[st.fi]; return (f && all(f, 'If')[0]) || null; };
+  const branchAhead = (g) => st.trace.events.slice(st.ti).find((e) => e.t === 'branch' && e.id === g.id);
+  const side = (g, yes) => (yes ? 'right side' : g.else ? 'left side' : 'way straight down');
+  // On a phone the coach is below the canvas and the page scrolls: the fork and the two answers have to be on screen together,
+  // so the coach is brought to the bottom of the screen, which leaves the canvas showing above it.
+  function showCoach() { const c = $('#coach'); if (!c.hidden && getComputedStyle(c).position === 'static') c.scrollIntoView({ block: 'end' }); }
+  function markAsk(g) {   // while it is asked: both ways out of the fork move, and the question itself stays readable
+    document.querySelectorAll('#scene .ask').forEach((x) => x.classList.remove('ask', 'aim'));
+    if (g) for (const s of ['.e[data-k="then:' + g.id + '"]', '.e[data-k="else:' + g.id + '"]', '.nd[data-id="' + g.test.id + '"]']) document.querySelectorAll('#scene ' + s).forEach((x) => x.classList.add('ask'));
+  }
+  function aim(g, yes) { document.querySelectorAll('#scene .e.ask').forEach((x) => x.classList.toggle('aim', yes != null && x.dataset.k === (yes ? 'then:' : 'else:') + g.id)); }
+  function reason(g, taken) {   // what the wires of the question held, in the shape's own signs: "12 > 10 is yes"
+    const ev = st.trace.events, t = g.test, val = (id) => { for (let i = st.ti - 1; i >= 0; i--) if (ev[i].t === 'val' && ev[i].id === id) return ev[i].s; return null; };
+    const a = t.type === 'Binary' ? val(t.left.id) : null, b = t.type === 'Binary' ? val(t.right.id) : null;
+    return (a != null && b != null ? a + ' ' + (CG.SYM[t.op] || t.op) + ' ' + b + ' is ' : 'The answer is ') + (taken ? 'yes' : 'no');
+  }
+  function setRound(k) { pred.k = k; api.clear(); st.inputs[st.program.functions[st.fi].name] = L().pages[pi].predict.rounds[k].slice(); api.runPanel(); }
+  // What the page starts by itself (the next round, after a pause) is kept in pred.timer, so that it can be called off.
+  function later(ms, fn) { const p = pred; clearTimeout(p.timer); p.timer = setTimeout(() => { p.timer = null; if (pred === p) fn(); }, ms); }
+  function predStart() {
+    pred = { k: 0, phase: 'ready', res: [], held: null, timer: null };
+    api.hold = { msg: 'Call the path first: which one lights up next?', then: predAsk,
+      when: (e) => { const g = gate(); return !!pred && !!g && (pred.phase === 'ready' || pred.phase === 'run') && e.t === 'val' && e.id === g.test.id && !!branchAhead(g); } };
+    setRound(0);
+  }
+  // Leaving the page in any way (another page, lesson, puzzle, example or shared shape, or the coach closed) lets go of the replay.
+  function predEnd() { if (!pred) return; clearTimeout(pred.timer); pred = null; api.hold = null; markAsk(null); if (st.hold != null) api.clear(); }
+  // The run on screen was thrown away (Clear, a Run value retyped, the shape or its JavaScript changed, Home, Share) while a
+  // round was under way: about to start, on its way to the fork, waiting there, or showing what was called. The editor says
+  // so at once (api.onClear), the round is called off, and the page offers Run again. A round counts as seen only when its
+  // replay has run to the end (predSeen).
+  function predLost() {
+    if (!pred || !['run', 'ask', 'show'].includes(pred.phase)) return;
+    clearTimeout(pred.timer); pred.timer = null; pred.held = null;
+    if (pred.res[pred.k] && !pred.res[pred.k].seen) pred.res.length = pred.k;   // what was called is not shown as the round's result
+    pred.phase = 'ready'; markAsk(null); draw();
+  }
+  // Home has come in front: nothing goes on playing or waiting behind it (home.js clears the run), and no round starts by itself.
+  function predRest() {
+    if (!pred) return;
+    predLost();
+    if (pred.phase === 'gap') { clearTimeout(pred.timer); pred.timer = null; setRound(pred.k + 1); pred.phase = 'ready'; draw(); }
+  }
+  function predAsk() {   // the replay has just stopped at the fork
+    const g = gate(); pred.taken = !!branchAhead(g).taken; pred.why = reason(g, pred.taken); pred.held = { trace: st.trace, at: st.hold }; pred.phase = 'ask';
+    markAsk(g); draw(); showCoach();
+  }
+  function predRun(k) {   // play as far as the fork with this round's values
+    if (!pred) return;
+    setRound(k); pred.phase = 'run'; draw(); showCoach();
+    const start = () => {
+      if (pred.phase !== 'run') return;
+      api.play();
+      if (pred && pred.phase === 'run' && !api.playing()) { pred.phase = 'ready'; draw(); }   // it could not start
+    };
+    if (k) later(700 * pace(), start); else start();   // a moment to see the input that changed
+  }
+  // Is the replay the question was asked about still the one waiting: the same run, at the same place, made from the Run
+  // values that are in the boxes now?
+  const sameVals = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+  function holding() {
+    const h = pred && pred.held, f = st.program.functions[st.fi];
+    if (!h || !f || st.hold == null || st.hold !== h.at || st.trace !== h.trace) return false;
+    const now = f.params.map((p, i) => { const v = (st.inputs[f.name] || [])[i]; return v == null ? '' : String(v); });
+    return sameVals(st.given, now) && sameVals(st.given, [...document.querySelectorAll('#inputs input')].map((x) => x.value));
+  }
+  function pick(yes) {
+    if (!pred || pred.phase !== 'ask') return;
+    if (!holding()) { api.clear(); predLost(); return; }   // nothing is waiting for this call any more: it is not taken, and not counted
+    const k = pred.k, id = L().id, ok = yes === pred.taken;
+    pred.res[k] = { ok, said: yes, taken: pred.taken, why: pred.why, seen: false }; pred.phase = 'show';
+    if (!Array.isArray(save.pred[id])) save.pred[id] = [];
+    if (save.pred[id][k] == null) { save.pred[id][k] = ok ? 1 : 0; store(); if (CG.track) CG.track('branch_predict_r' + (k + 1) + (ok ? '_ok' : '_miss'), { id }); }   // only the first call ever counts
+    markAsk(null); draw();
+    api.resume();   // the rest of the run shows which side it was, and why: predSeen when it has ended, predLost if it is cleared first
+    if (pred && pred.phase === 'show' && !api.playing()) api.clear();   // it could not go on
+  }
+  // A run has been shown to its end (api.onFinish). If it is the one a call was made about, the round is done: the side
+  // that lit is on screen, so the coach says whether the call was right, then goes on to the next round or opens Next.
+  function predSeen() {
+    if (!pred) return;
+    if (pred.phase === 'run') { pred.phase = 'ready'; draw(); return; }   // it never came to a fork
+    if (pred.phase !== 'show') return;
+    if (!pred.held || st.trace !== pred.held.trace) { predLost(); return; }
+    const k = pred.k, more = k + 1 < L().pages[pi].predict.rounds.length;
+    pred.res[k].seen = true; pred.held = null; pred.phase = more ? 'gap' : 'done'; draw(); showCoach();
+    if (more) later(2200 * pace(), () => { if (pred.phase === 'gap') predRun(k + 1); });
+  }
+  api.onClear = predLost; api.onFinish = predSeen;
+  function predView(page) {   // what the coach shows for the round and phase: { res, text, row }
+    const f = st.program.functions[st.fi], vals = st.inputs[f.name] || [], g = gate(), k = pred.k, ph = pred.phase;
+    const given = f.params.map((p, i) => esc(p) + ' is <b>' + esc(vals[i]) + '</b>').join(', ');
+    // the buttons sit as the paths do: no on the left, yes on the right, each with the fork and its own arm drawn bright
+    const arm = (yes) => `<svg width="30" height="24" viewBox="-20 -14 40 34"><path d="M0,-11L11,0L0,11L-11,0Z" class="g ctl thin"/><path d="M11,0Q17,0 17,6V15" class="s ctl"${yes ? '' : ' opacity=".22"'}/><path d="${g && !g.else ? 'M0,13.5V18' : 'M-11,0Q-17,0 -17,6V15'}" class="s ctl"${yes ? ' opacity=".22"' : ''}/></svg>`;
+    const said = pred.res[k] && ph === 'show' ? pred.res[k].said : null;
+    const btn = (yes) => `<button id="${yes ? 'cYes' : 'cNo'}" class="cpick${said === yes ? ' on' : ''}"${ph === 'show' ? ' disabled' : ''}>${arm(yes)}${yes ? 'Yes (right)' : g && !g.else ? 'No (straight down)' : 'No (left)'}</button>`;
+    const res = g ? pred.res.filter((r) => r.seen).map((r) => `<div class="cres"><span class="${r.ok ? 'ok' : 'bad'}">${r.ok ? 'Right.' : 'Not this time.'}</span> ${esc(r.why)}, so the ${side(g, r.taken)} lit${r.ok ? '' : ', not the ' + side(g, !r.taken)}.</div>`).join('') : '';
+    let text, row = '';
+    if (g && (ph === 'ask' || ph === 'show')) {
+      text = ph === 'show' ? 'You called <b>' + (said ? 'yes, the right side' : 'no, the ' + side(g, false)) + '</b>. Watch which one lights.'
+        : (k ? 'Now one input has changed: ' + given + '. ' : 'The pulse is waiting at the fork, and ' + given + '. ') + '<b>Which path lights up next?</b>';
+      row = '<div class="crow cpicks">' + btn(false) + btn(true) + '</div>';
+    } else if (ph === 'done') text = page.predict.done;
+    else if (ph === 'gap') text = 'Now the same shape again, with one input changed.';
+    else {
+      text = k ? 'Now one input has changed: ' + given + '. Press <b>Run</b>: the pulse stops at the fork again.' : page.text;
+      row = `<div class="crow"><button id="cGo" class="primary"${ph === 'run' ? ' disabled' : ''}>Run</button></div>`;
+    }
+    return { res, text, row };
+  }
   function loadPageState(i, fresh) { // rebuild what the editor looks like when page i is reached
     const page = L().pages[i];
     if (page.task) {
@@ -165,16 +298,21 @@
   }
   async function go(i, anim, rebuild, fresh) {
     const my = (token = {}); busy = true; waited = false; solved = false; taskMsg = '';
+    predEnd(); api.padBottom = L().pages[i].predict ? 236 : 190;   // the two answers and what was called make the coach taller
     pi = i; save.at = { l: L().id, p: i }; store();
     $('#hand').hidden = true;
     // A page that makes moves always starts from the exact state the lesson expects, whatever was clicked meanwhile.
-    if (rebuild || L().pages[i].act || L().pages[i].task || (i > 0 && L().pages[i - 1].task)) await loadPageState(i, fresh);
+    if (rebuild || L().pages[i].act || L().pages[i].task || L().pages[i].predict || (i > 0 && L().pages[i - 1].task)) await loadPageState(i, fresh);
+    if (L().pages[i].predict && token === my) predStart();
     if (L().pages[i].enter) L().pages[i].enter();
     draw();
     try { if (anim) await sleep(250); await runActs(L().pages[i], anim, my); } catch (e) { console.error('lesson step failed', e); }
     if (token !== my) return;
     busy = false; $('#hand').hidden = true; draw();
   }
+  // An address or a saved place may name a page this lesson does not have (a lesson can lose a page between versions):
+  // a page past the end is the last page, and anything that is not a page number is the first.
+  const pageOf = (i, p) => { p = Math.floor(Number(p)); return p >= 0 ? Math.min(p, LESSONS[i].pages.length - 1) : 0; };
   function open(i, page) {
     if (i < 0 || !LESSONS[i]) { close(); return; }
     li = i;
@@ -184,17 +322,19 @@
     api.runLock = null; api.padBottom = 190;
     $('#coach').hidden = false; $('#examples').value = ''; $('#codeCard').classList.add('shut');
     // on a phone the coach sits below the canvas (style.css): bring it into view once, when a lesson opens
-    go(page || 0, false, true).then(() => { const c = $('#coach'); if (li === i && !c.hidden && getComputedStyle(c).position === 'static') c.scrollIntoView({ block: 'nearest' }); });
+    go(pageOf(i, page), false, true).then(() => { const c = $('#coach'); if (li === i && !c.hidden && getComputedStyle(c).position === 'static') c.scrollIntoView({ block: 'nearest' }); });
     fill();
   }
   function close() {
+    predEnd();
     token = null; li = -1; api.padBottom = 0; $('#coach').hidden = true; $('#hand').hidden = true; clearSpots(); fill();
   }
   function clearSpots() { document.querySelectorAll('.spot').forEach((x) => x.classList.remove('spot')); $('#canvas').classList.remove('spotting'); }
   function applySpots() {
     if (li < 0) return;
     const page = L().pages[pi], want = new Set();
-    if (page.spot && !busy) for (const s of page.spot) document.querySelectorAll(s).forEach((x) => want.add(x));
+    const spots = page.predict ? (pred && pred.k && (pred.phase === 'run' || pred.phase === 'ask') ? ['#inputs input'] : null) : page.spot;   // the input that changed
+    if (spots && !busy) for (const s of spots) document.querySelectorAll(s).forEach((x) => want.add(x));
     document.querySelectorAll('.spot').forEach((x) => { if (!want.has(x)) x.classList.remove('spot'); });
     let inScene = false;
     want.forEach((x) => { x.classList.add('spot'); if (x.closest('#scene')) inScene = true; });
@@ -202,20 +342,28 @@
   }
   function draw() {
     const page = L().pages[pi], n = L().pages.length, last = pi === n - 1;
-    const mode = page.task ? ['task', 'Your turn'] : page.wait ? ['wait', 'Your move'] : page.act ? ['watch', 'Watch'] : ['read', ''];
-    const blocked = busy || (page.wait && !waited) || (page.task && !solved);
+    const mode = page.task ? ['task', 'Your turn'] : page.predict ? ['wait', 'Your call'] : page.wait ? ['wait', 'Your move'] : page.act ? ['watch', 'Watch'] : ['read', ''];
+    const pv = page.predict && pred ? predView(page) : null, calling = !!page.predict && !(pred && pred.phase === 'done');
+    const blocked = busy || (page.wait && !waited) || (page.task && !solved) || calling;
     let h = `<div class="chead"><b>Lesson ${li + 1} · ${esc(L().title)}</b>${mode[1] ? `<span class="cmode ${mode[0]}">${mode[1]}</span>` : ''}<span class="cdots">${L().pages.map((p, k) => `<i class="${k === pi ? 'on' : k < pi ? 'past' : ''}"></i>`).join('')}</span><button id="cClose" title="Leave the lessons">×</button></div>`
-      + `<div id="cText">${page.text}</div>`;
+      + (pv ? pv.res : '') + `<div id="cText">${pv ? pv.text : page.text}</div>` + (pv ? pv.row : '');
     if (page.task) h += `<div class="crow"><button id="cCheck" class="primary">Check my shape</button><button id="cHint">Hint</button><button id="cOver">Start over</button><span id="cMsg">${taskMsg}</span></div>`;
     h += `<div class="cnav"><button id="cBack"${pi || li ? '' : ' disabled'}>‹ Back</button>`
-      + (page.act ? `<button id="cReplay"${busy ? ' disabled' : ''}>Replay</button>` : '')
-      + ((page.wait && !waited) || (page.task && !solved) ? `<button id="cSkip" class="quiet">skip</button>` : '')
+      + (page.act || page.predict ? `<button id="cReplay"${busy ? ' disabled' : ''}>Replay</button>` : '')
+      + ((page.wait && !waited) || (page.task && !solved) || calling ? `<button id="cSkip" class="quiet">skip</button>` : '')
       + `<span class="grow"></span><button id="cNext" class="primary"${blocked ? ' disabled' : ''}>${last ? (li < LESSONS.length - 1 ? 'Next lesson ›' : 'Finish') : 'Next ›'}</button></div>`;
     $('#coach').innerHTML = h;
     $('#cClose').onclick = close;
     $('#cBack').onclick = back; $('#cNext').onclick = next;
     if ($('#cReplay')) $('#cReplay').onclick = () => go(pi, true, true);
     if ($('#cSkip')) $('#cSkip').onclick = () => { waited = true; solved = true; next(); };
+    if ($('#cGo')) $('#cGo').onclick = () => { if (pred && pred.phase === 'ready') predRun(pred.k); };
+    if ($('#cYes') && pred.phase === 'ask') for (const yes of [false, true]) {
+      const b = $(yes ? '#cYes' : '#cNo'), g = gate();
+      b.onclick = () => pick(yes);
+      // pointing at an answer with a mouse shows its path (a finger only taps, and must not leave one path looking chosen)
+      b.onpointerenter = (e) => { if (e.pointerType === 'mouse') aim(g, yes); }; b.onpointerleave = () => aim(g, null);
+    }
     if (page.task) {
       $('#cCheck').onclick = () => {
         solved = false;   // only the shape as it is now counts
@@ -255,12 +403,15 @@
   $('#lessons').onchange = (e) => open(+e.target.value);
   $('#examples').addEventListener('change', close);
   $('#practice').addEventListener('change', (e) => { if (+e.target.value >= 0) close(); });
+  // Sharing while the replay waits at a fork lets go of it (api.clear says so to predLost). Home lets go of everything: home.js
+  // clears whatever is playing or waiting, and predRest calls off a round that was about to start by itself.
+  $('#share').addEventListener('click', () => { if (pred && st.hold != null) api.clear(); });
   document.addEventListener('keydown', (e) => {
     if (li < 0 || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     if (e.key === 'ArrowRight' && !$('#cNext').disabled) next(); else if (e.key === 'ArrowLeft') back();
   });
   fill();
-  CG.lessons.open = open; CG.lessons.close = () => { if (li >= 0) close(); }; CG.lessons.state = () => ({ li, pi, busy, waited, solved }); CG.lessons.progress = () => save;
+  CG.lessons.open = open; CG.lessons.close = () => { if (li >= 0) close(); }; CG.lessons.state = () => ({ li, pi, busy, waited, solved, pred: pred && { k: pred.k, phase: pred.phase } }); CG.lessons.progress = () => save; CG.lessons.rest = predRest;
   // ?l= opens a lesson (and moves the saved place to it), unless the address also holds a share link: that is opened first
   // (share.js), and only if it cannot be opened does the usual start, this included, go ahead
   const q = new URLSearchParams(location.search);

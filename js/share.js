@@ -165,7 +165,7 @@
       clearHash();
       const msg = 'That share link could not be opened: ' + got.why + '.';
       if (atStart === true) { if (CG.practice && CG.practice.boot) CG.practice.boot(); if (CG.lessons && CG.lessons.boot) CG.lessons.boot(); }
-      if (!location.search && CG.home) CG.home.show(msg); else api.say(msg);
+      if (CG.home && !CG.home.asked()) CG.home.show(msg); else api.say(msg);
       return;
     }
     opening = true;
