@@ -163,6 +163,27 @@
     }
     return false;
   }
+  // A result that holds itself (a list put inside itself, an object with a part that is the object), or one nested deeper
+  // than 200 or bigger than 100,000 parts, can never equal an answer, and comparing it as text would throw (a circle, or a
+  // stack overflow). It is named here, walked without recursion: '' (fine), 'circle', 'deep' or 'big'. Every value met on the
+  // walk is a part: the result itself, each list or object in it, and each number, text, yes/no or empty in them (a part
+  // shared by two places, with no circle, is fine and counts once for each place it is met).
+  function tangled(v) {
+    if (!v || typeof v !== 'object') return '';
+    const on = new WeakSet(), todo = [[v, 0, false]]; let parts = 1;
+    while (todo.length) {
+      const [x, d, leaving] = todo.pop();
+      if (leaving) { on.delete(x); continue; }
+      if (on.has(x)) return 'circle';
+      if (d > 200) return 'deep';
+      on.add(x); todo.push([x, d, true]);
+      const ks = Object.keys(x);
+      if ((parts += ks.length) > 1e5) return 'big';
+      for (const k of ks) { const y = x[k]; if (y && typeof y === 'object') todo.push([y, d + 1, false]); }
+    }
+    return '';
+  }
+  const TANGLED = { circle: 'a list or object that holds itself, so it never ends', deep: 'lists inside lists more than 200 deep', big: 'a value with more than 100,000 parts' };
   // check a program against a puzzle -> { ok, msg, show (case to load), pieces, steps, stars }
   function checkProgram(ex, prog) {
     const f = prog.functions.find((x) => x.name === ex.fn);
@@ -186,9 +207,11 @@
       k++;
       const want = wants ? wants[k] : ref.apply(null, evalArgs(c)), t = CG.run(prog, ex.fn, evalArgs(c));
       steps += t.steps || 0; used += (t.calls && t.calls[ex.need]) || 0;
-      if (t.error || !CG.same(t.result, want)) {
+      const knot = t.error ? '' : tangled(t.result);
+      let same = false; if (!t.error && !knot) try { same = CG.same(t.result, want); } catch (e) { same = false; }
+      if (!same) {
         const given = f.params.map((p, i) => p + ' = ' + c[i]).join(', ');
-        return { ok: false, show: c, hidden: unseen, msg: (unseen ? 'It works on the cases shown, but not on this one. ' : '') + 'With ' + given + (t.error ? ' it stops: ' + t.error + '.' : ' it leaves with ' + CG.show(t.result) + '.') + ' It should leave with ' + CG.show(want) + '.' };
+        return { ok: false, show: c, hidden: unseen, msg: (unseen ? 'It works on the cases shown, but not on this one. ' : '') + 'With ' + given + (t.error ? ' it stops: ' + t.error + '.' : knot ? ' it leaves with ' + TANGLED[knot] + '.' : ' it leaves with ' + CG.show(t.result) + '.') + ' It should leave with ' + CG.show(want) + '.' };
       }
     }
     // "use the shape X" is judged by what happened: X must really have been run, however it was reached
@@ -206,7 +229,7 @@
     const t = CG.run(prog, ex.fn, evalArgs(ex.args));
     return ex.ask === 'turns' ? t.events.filter((e) => e.t === 'iter').length : t.result;
   }
-  CG.practice = { EX, checkProgram, readAnswer, pieces, dead, movesOnly };
+  CG.practice = { EX, checkProgram, readAnswer, pieces, dead, movesOnly, tangled };
   if (typeof document === 'undefined' || !document.querySelector || !CG.api) return;
 
   // ---------------------------------------------------------------- the puzzle card

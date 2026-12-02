@@ -1,0 +1,107 @@
+// Code Glyphs · the puzzle bank panel. Not part of a plain page load: player.js fetches this file the first time a
+// "Puzzles (1,080)" button is pressed (CG.openBrowse). Tiers that are open (1-2 on the public site, all ten here while
+// developing or after an unlock) list their puzzles, filtered by tier and mode, with a tick on each one solved
+// (cg_solved_v1); a puzzle opens in the page as ?pz=<id>. Locked tiers show only their counts and a few titles from the
+// public index, beside one unlock card: the $15 button (CG.player.buy: counted, then the checkout, or an honest note
+// while checkout is not open) and a licence key field (kept by CG.bank.setUnlock in cg_unlock_v1).
+(function () {
+  'use strict';
+  const CG = window.CG;
+  if (typeof document === 'undefined' || !CG.bank || !CG.player) return;
+  const $ = (s) => document.querySelector(s), box = $('#browse'), api = CG.api, P = CG.player, MODE = P.MODE;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const num = (n) => n.toLocaleString('en-US');
+  let tier = 1, mode = '', keyOpen = false, lastFocus = null, note = '', seq = 0;
+  // the panel's own look comes with it (style.css, part of every page load, holds only the frame of #browse)
+  const css = document.createElement('style');
+  css.textContent = '.bwbox{position:relative;max-width:860px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 20px 18px}'
+    + '.bwbox h2{font-size:17px;margin:0 34px 6px 0;outline:0}.bwbox h2 span{color:var(--dim);font-weight:400;font-size:13px;margin-left:8px}'
+    + '.bwbox h3{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);font-weight:600;margin:16px 0 8px}'
+    + '#bwClose{position:absolute;right:10px;top:8px;border:0;background:none;color:var(--dim);font-size:22px;min-width:44px;min-height:44px}'
+    + '.bwnote{color:var(--dim);margin:8px 0}.bwfilters{display:flex;flex-wrap:wrap;gap:8px 14px;margin-bottom:10px}.bwseg{display:flex;flex-wrap:wrap;gap:4px}'
+    + '.bwseg button{min-height:36px}.bwseg button[aria-pressed=true]{background:var(--val);color:#06251c;border-color:var(--val);font-weight:600}'
+    + '.bwlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px;max-height:46vh;overflow-y:auto;padding:2px}'
+    + '.bwitem{display:grid;grid-template-columns:18px 1fr auto;gap:6px;align-items:center;text-align:left;min-height:44px;padding:6px 9px}.bwitem i{font-style:normal;color:var(--val);font-weight:700}'
+    + '.bwitem span{font-size:13px;overflow:hidden;text-overflow:ellipsis}.bwitem.done{border-color:#3e6f63}.bwitem .pk{margin:0}'
+    + '.bwtiers{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}.bwtier{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;gap:2px;opacity:.8}'
+    + '.bwtier span{font-size:12px;color:var(--dim)}.bwtier em{font-style:normal;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+    + '.bwunlock{margin-top:12px;border:1px solid var(--eff);border-radius:12px;padding:10px 12px}.bwunlock p{margin:0 0 8px}.bwunlock .prow{gap:8px}.bwunlock button{min-height:44px}'
+    + '#bwKeyRow{margin-top:8px}#bwKeyRow[hidden]{display:none}#bwKeyRow label{color:var(--dim);font-size:12px}#bwKey{min-height:40px;font:14px Consolas,monospace}#bwMsg{margin-top:8px;min-height:18px}#bwMsg .ok{color:var(--val)}#bwMsg .bad{color:var(--bad)}'
+    + '@media (max-width:600px){.bwbox{padding:14px 12px}.bwlist{max-height:none}.bwunlock .prow button{flex:1 1 100%}}';
+  document.head.appendChild(css);
+
+  async function show(o) {
+    o = o || {};
+    if (o.key) keyOpen = true;
+    lastFocus = document.activeElement; box.hidden = false;
+    box.innerHTML = '<div class="bwbox"><h2 id="bwHead" tabindex="-1">Puzzle bank</h2><p class="bwnote">Loading…</p></div>';
+    try { await CG.bank.ready(); } catch (e) { box.innerHTML = '<div class="bwbox"><button id="bwClose" title="Close (Esc)">×</button><h2 id="bwHead" tabindex="-1">Puzzle bank</h2><p class="bwnote">The puzzle list could not be loaded. Try again in a moment.</p></div>'; $('#bwClose').onclick = hide; $('#bwHead').focus(); return; }
+    const open = CG.bank.tiers().filter((t) => !t.locked).map((t) => t.tier);
+    if (!open.includes(tier)) tier = open[0] || 1;
+    await draw();
+    const f = keyOpen && o.key ? $('#bwKey') : $('#bwHead'); if (f) f.focus();
+    if (CG.track) CG.track('browse_open', { id: CG.bank.locked() ? 'free' : 'all' });
+  }
+  function hide() { box.hidden = true; box.innerHTML = ''; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) try { lastFocus.focus(); } catch (e) { /* gone */ } }
+
+  async function draw() {
+    const my = ++seq, T = CG.bank.tiers(), open = T.filter((t) => !t.locked), shut = T.filter((t) => t.locked), all = T.reduce((a, t) => a + t.n, 0);
+    // the titles of an open tier live in its chunk: load it first (once; from memory after that)
+    try { await CG.bank.loadChunk(tier); } catch (e) { note = 'Tier ' + tier + ' could not be loaded. Try again in a moment.'; }
+    if (my !== seq || box.hidden) return;
+    const solved = P.solvedIds(), L = CG.bank.list({ tier }).filter((q) => !mode || q.m === mode);
+    const nOpen = open.reduce((a, t) => a + t.n, 0), nShut = shut.reduce((a, t) => a + t.n, 0), span = (ts) => ts.length ? 'Tier' + (ts.length > 1 ? 's ' + ts[0].tier + '–' + ts[ts.length - 1].tier : ' ' + ts[0].tier) : '';
+    const done = CG.bank.list().filter((q) => solved.has(q.id)).length;
+    let h = `<div class="bwbox"><button id="bwClose" title="Close (Esc)">×</button>`
+      + `<h2 id="bwHead" tabindex="-1">Puzzle bank <span>${num(all)} puzzles · ${done} solved</span></h2>`
+      + `<h3>${span(open)} · ${num(nOpen)} ${shut.length ? 'free ' : ''}puzzles</h3>`
+      + `<div class="bwfilters"><div class="bwseg" role="group" aria-label="Tier">${open.map((t) => `<button data-tier="${t.tier}" aria-pressed="${t.tier === tier}">Tier ${t.tier}</button>`).join('')}</div>`
+      + `<div class="bwseg" role="group" aria-label="Mode">${[['', 'All'], ['P', 'Predict'], ['F', 'Fix'], ['B', 'Build']].map(([m, w]) => `<button data-mode="${m}" aria-pressed="${m === mode}">${w}</button>`).join('')}</div></div>`
+      + (note ? `<p class="bwnote">${esc(note)}</p>` : '')
+      + `<div class="bwlist" id="bwList">` + L.map((q) => { const s = solved.has(q.id), t = CG.bank.title(q.id) || q.id;
+        return `<button class="bwitem${s ? ' done' : ''}" data-id="${q.id}" aria-label="${esc(t)}, ${MODE[q.m]}, tier ${q.tier}${s ? ', solved' : ''}"><i>${s ? '✓' : ''}</i><span>${esc(t)}</span><b class="pk ${q.m === 'P' ? 'read' : MODE[q.m].toLowerCase()}">${MODE[q.m]}</b></button>`; }).join('')
+      + (L.length ? '' : '<p class="bwnote">No puzzles here.</p>') + `</div>`;
+    if (shut.length) {
+      h += `<h3>${span(shut)} · ${num(nShut)} puzzles · locked</h3><div class="bwtiers">`
+        + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em></div>`).join('') + `</div>`
+        + `<div class="bwunlock"><p>${span(shut)}: ${num(nShut)} more puzzles, harder step by step. One payment of $15 unlocks them: no account, no subscription. ${span(open)} stay${open.length > 1 ? '' : 's'} free.</p>`
+        + `<div class="prow"><button id="bwBuy" class="primary">Unlock ${span(shut)} (${num(nShut)} puzzles) — $15 once</button><button id="bwKeyToggle" aria-expanded="${keyOpen}" aria-controls="bwKeyRow">Have a license key?</button></div>`
+        + `<div id="bwKeyRow"${keyOpen ? '' : ' hidden'} class="prow"><label for="bwKey">License key</label><input type="text" id="bwKey" spellcheck="false" autocomplete="off" maxlength="128" placeholder="the key from your receipt" value="${esc(CG.bank.unlock().key || '')}"><button id="bwKeySave">Save key</button></div>`
+        + `<div id="bwMsg" role="status"></div></div>`;
+    }
+    h += '</div>';
+    box.innerHTML = h; note = '';
+    $('#bwClose').onclick = hide;
+    box.querySelectorAll('[data-tier]').forEach((b) => { b.onclick = () => { tier = +b.dataset.tier; draw().then(() => focusOn('[data-tier="' + tier + '"]')); }; });
+    box.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; draw().then(() => focusOn('[data-mode="' + mode + '"]')); }; });
+    box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { const id = b.dataset.id; hide(); P.openBank(id).catch((e) => api.say(String(e.message))); }; });
+    const buy = $('#bwBuy'); if (buy) buy.onclick = () => P.buy(shut[0].tier, $('#bwMsg'));
+    const kt = $('#bwKeyToggle'); if (kt) kt.onclick = () => { keyOpen = !keyOpen; $('#bwKeyRow').hidden = !keyOpen; kt.setAttribute('aria-expanded', String(keyOpen)); if (keyOpen) $('#bwKey').focus(); };
+    const ks = $('#bwKeySave'); if (ks) { ks.onclick = saveKey; $('#bwKey').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') saveKey(); }; }
+  }
+  const focusOn = (s) => { const b = box.querySelector(s); if (b) b.focus(); };
+  function saveKey() {
+    const v = $('#bwKey').value.trim(), msg = $('#bwMsg');
+    if (!CG.bank.keyOk(v)) { msg.innerHTML = '<span class="bad">That does not look like a license key: 8 to 128 letters, digits and dashes, as on your receipt.</span>'; return; }
+    if (!CG.bank.setUnlock({ key: v })) { msg.innerHTML = '<span class="bad">This browser would not keep the key (storage is off). Try again in a normal window.</span>'; return; }
+    if (CG.track) CG.track('unlock_key_saved');
+    if (!CG.bank.canUnlock()) { msg.innerHTML = '<span class="ok">Key saved in this browser.</span> Tiers 3–10 open here as soon as unlocking goes live; you will not need to enter it again.'; return; }
+    msg.textContent = 'Checking the key…';
+    CG.bank.upgrade().then(() => { note = 'Unlocked: every tier is open.'; tier = 3; draw(); }, () => { if (!box.hidden && $('#bwMsg')) $('#bwMsg').innerHTML = '<span class="bad">That key was not accepted.</span> Check it against your receipt, or try again later.'; });
+  }
+  // Esc closes; Tab stays inside the panel (caught first, on the window, so it holds wherever the focus is while it is open).
+  // Other keys reach what has the focus inside the panel (Enter in the key field), and never the editor behind it.
+  window.addEventListener('keydown', (e) => {
+    if (box.hidden) return;
+    if (!box.contains(e.target) || e.key === 'Escape' || e.key === 'Tab') e.stopPropagation();
+    if (e.key === 'Escape') { hide(); return; }
+    if (e.key === 'Tab') {
+      const f = [...box.querySelectorAll('button, input, [tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
+      if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    }
+  }, true);
+  box.addEventListener('keydown', (e) => e.stopPropagation());
+  box.addEventListener('click', (e) => { if (e.target === box) hide(); });
+  CG.browse = { show, hide, state: () => ({ open: !box.hidden, tier, mode, keyOpen }) };
+})();

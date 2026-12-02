@@ -225,6 +225,7 @@ button.spot, input.spot, #lexicon.spot { outline: 2px solid #fff; outline-offset
 .hnote { margin: 0 30px 14px 0; padding: 8px 12px; border: 1px solid #6b4f2a; border-radius: 9px; background: #2a2114; color: var(--eff); }
 .stars { color: var(--eff); letter-spacing: 1px; } .dimstars { color: #39416e; letter-spacing: 1px; }
 .parline { color: var(--dim); font-size: 12px; margin-top: 8px; }
+#zMoves { color: var(--text); margin: 0 0 8px; } #zMoves b { color: var(--eff); }
 .score { margin-top: 6px; } .score b { font-weight: 600; } .score b.ok { color: var(--val); }
 
 .fine { color: var(--dim); font-size: 12px; margin-top: 10px; line-height: 1.5; } .fine b { color: var(--text); }
@@ -270,7 +271,9 @@ button.spot, input.spot, #lexicon.spot { outline: 2px solid #fff; outline-offset
 .xmore { margin-top: 3px; }
 #xResult { margin-top: 9px; min-height: 18px; }
 #xResult .ok { color: var(--val); } #xResult .bad { color: var(--bad); }
-#embedAttr { display: none; }
+#embedAttr, #embedMake { display: none; }
+.lknote { color: var(--dim); margin: 8px 0 0; } .lknote a { color: var(--val); }
+#browse { position: fixed; inset: 0; z-index: 46; background: #0a0d1bd9; overflow-y: auto; padding: 24px 12px; }
 #maker { position: fixed; inset: 0; z-index: 45; background: #0a0d1bd9; overflow-y: auto; padding: 24px 12px; }
 #maker[hidden] { display: none; }
 .mkbox { position: relative; max-width: 760px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px 18px; }
@@ -305,8 +308,9 @@ button.spot, input.spot, #lexicon.spot { outline: 2px solid #fff; outline-offset
 @media (max-width: 600px) { .mkgrid { grid-template-columns: 1fr; } .mkrow { flex-direction: column; align-items: stretch; } .mkbox { padding: 14px 12px; } }
 
 /* embed: the editor alone, inside another site's frame. Set before first paint by js/embed.js. */
-html.embed .brand span, html.embed #homeBtn, html.embed header .pick, html.embed #home, html.embed #legend, html.embed .hfoot, html.embed #makerBtn { display: none !important; }
-html.embed #embedAttr { display: inline-block; color: var(--val); white-space: nowrap; font-size: 12px; text-decoration: none; }
+html.embed .brand span, html.embed #homeBtn, html.embed header .pick, html.embed #home, html.embed #legend, html.embed .hfoot, html.embed #makerBtn, html.embed #browseBtn { display: none !important; }
+html.embed #embedAttr, html.embed #embedMake { display: inline-block; color: var(--val); white-space: nowrap; font-size: 12px; text-decoration: none; }
+html.embed #embedMake { color: var(--dim); }
 html.embed, html.embed body { height: 100%; overflow: hidden; }
 html.embed header { gap: 8px; padding: 0 10px; }
 /* a frame is smaller than a page: narrower side columns and a shorter strip of shapes give the canvas the room */
@@ -324,6 +328,15 @@ html.embed .lex { height: 52px; }
   html.embed .lex { height: 52px; }
 }
 @media (max-width: 480px) { html.embed .brand { display: none; } html.embed header button { padding: 5px 9px; } }
+/* one thumb on a phone: the answer buttons of a puzzle card are at least 44 px tall, spaced, and wrap rather than overflow */
+@media (max-width: 480px) {
+  #practiceCard .prow { gap: 10px; }
+  #practiceCard .prow > span { flex: 1 0 100%; }
+  #practiceCard .prow button, #practiceCard .prow input, html.embed #embedAttr, html.embed #embedMake { min-height: 44px; }
+  html.embed #embedAttr, html.embed #embedMake { display: inline-flex; align-items: center; }
+  #zYes, #zNo, .zopt { flex: 1 1 88px; font-size: 16px; }
+  #zAnswer { font-size: 16px; }
+}
 /* the header never runs off the side: short of room, the tagline goes and the menus narrow; between phone and wide
    desktop widths it takes a second row */
 header > :not(.grow) { flex: none; }

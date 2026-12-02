@@ -29,7 +29,7 @@
     try { hero = CG.miniSVG(CG.parse(HERO).functions[0], 150); } catch (e) { hero = ''; }
     let h = `<div class="hbox"><button id="hClose" title="Close">×</button>` + (typeof note === 'string' && note ? `<p class="hnote">${esc(note)}</p>` : '')
       + `<div class="hhero"><div>${hero}</div><div><h1>Code Glyphs</h1><p class="htag">Programs you can see. Build them by placing shapes, run them, and watch where they go.</p>`
-      + `<div class="hbtns"><button id="hStart" class="primary">${resume === 0 && !page && !lessonsDone ? 'Start with lesson 1' : resume < 0 ? 'Go to the puzzles' : 'Continue: lesson ' + (resume + 1)}</button><button id="hFree">Build freely</button></div></div></div>`
+      + `<div class="hbtns"><button id="hStart" class="primary">${resume === 0 && !page && !lessonsDone ? 'Start with lesson 1' : resume < 0 ? 'Go to the puzzles' : 'Continue: lesson ' + (resume + 1)}</button><button id="hFree">Build freely</button><button id="hBank">Puzzles (1,080)</button></div></div></div>`
       + `<h2>Lessons <span>${lessonsDone} of ${L.length} done</span></h2><div class="hgrid">`
       + L.map((l, i) => `<button class="htile${lp.done[l.id] ? ' done' : ''}" data-l="${i}"><b>${i + 1}</b><span>${esc(l.title)}</span><i>${lp.done[l.id] ? '✓' : ''}</i></button>`).join('') + `</div>`
       + `<h2>Puzzles <span>${starCount} of ${starMax} stars</span></h2>`;
@@ -40,28 +40,49 @@
       h += `<button class="htile${s ? ' done' : ''}" data-p="${i}"><b>${i + 1}</b><span>${esc(x.title)}</span><i><em>${'★'.repeat(s)}</em>${'★'.repeat(max - s)}</i></button>`;
     });
     h += '</div><p class="hfoot">Stars: one for solving a puzzle, one for using no more pieces than par, one for taking no more steps than par. Your progress is kept in this browser.</p>'
-      + (SITE.feedback ? '<p class="hfoot">Something confusing or broken? <a href="' + esc(SITE.feedback) + '" target="_blank" rel="noopener">Tell me what happened</a>.' + (SITE.counting ? ' This page counts which lessons and puzzles are opened and finished. It does not know who you are.' : '') + '</p>' : '') + '</div>';
+      + (SITE.feedback ? '<p class="hfoot">Something confusing or broken? <a href="' + esc(SITE.feedback) + '" target="_blank" rel="noopener">Tell me what happened</a>.' + (SITE.counting ? ' This page counts which lessons and puzzles are opened and finished. It does not know who you are. Open it with #toggle-goatcounter to stop that on this site in this browser; frames of it on other sites follow your browser\'s Do Not Track or Global Privacy Control setting.' : '') + '</p>' : '') + '</div>';
     const el = $('#home'); el.innerHTML = h; el.hidden = false;
     $('#hClose').onclick = hide;
     $('#hStart').onclick = () => { if (resume < 0) CG.practice.open(Math.max(0, EX.findIndex((x) => !pp[x.id]))); else CG.lessons.open(resume, page); };
     $('#hFree').onclick = () => { hide(); const s = $('#examples'); const nums = [...s.options].map((x) => x.value).filter((v) => /^\d+$/.test(v)); s.value = s.querySelector('option[value="last"]') ? 'last' : nums[nums.length - 1]; s.dispatchEvent(new Event('change')); };   // your last build if there is one, otherwise a blank shape
+    $('#hBank').onclick = () => { if (CG.openBrowse) CG.openBrowse(); };
     el.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => CG.lessons.open(+b.dataset.l); });
     el.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => CG.practice.open(+b.dataset.p); });
   }
   function hide() { $('#home').hidden = true; }
-  // The page opens on Home unless its address asks for something of ours: a lesson, a puzzle or an example. Anything else
+  // The page opens on Home unless its address asks for something of ours: a lesson, a puzzle, a bank puzzle or an example. Anything else
   // in the address changes nothing: itch.io adds ?v=… to the page it embeds, and links from elsewhere add ?utm_source=… or ?fbclid=….
   // ?embed=1 (a page shown inside another site's frame) never shows Home either.
-  const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex'].some((k) => q.has(k)) || q.get('embed') === '1'; };
+  // ?make=1 opens Make puzzle instead (player.js).
+  const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex', 'pz'].some((k) => q.has(k)) || q.get('embed') === '1' || q.get('make') === '1'; };
   CG.home = { show, hide, asked };
   $('#homeBtn').onclick = show;
   $('#examples').addEventListener('change', hide);
-  // one count per visit: a visit is a new browser tab session. "visit-2" and later mean someone came back.
-  let visit = 0;
-  try { if (!sessionStorage.getItem('codeglyphs.session')) { sessionStorage.setItem('codeglyphs.session', '1'); visit = (+localStorage.getItem('codeglyphs.visits') || 0) + 1; localStorage.setItem('codeglyphs.visits', String(visit)); } } catch (e) { visit = 0; }
-  if (visit) CG.track('visit', { id: visit >= 3 ? '3plus' : String(visit) });
+  // Coming back is counted by distinct calendar days (UTC), not by tabs: cg_days_v1 = { v: 1, days: ['YYYY-MM-DD', ...], d7 }.
+  // The first page of a new day sends visit-1, visit-2 or visit-3 (on the 1st, 2nd and 3rd day with a visit), and once a
+  // visit comes 7 or more days after the first, visit-d7. A second tab, or a reload, the same day sends nothing. Unreadable
+  // storage starts again, and a stored day that is not a real calendar day from 2020 to 2100, or is after today, is dropped
+  // (so 0000-00-00 or 2026-02-31 never makes a first visit look like a second). Frames (?embed=1) are counted as embeds
+  // instead (player.js).
+  if (!CG.embed) try {
+    const K = 'cg_days_v1', today = new Date().toISOString().slice(0, 10), D = /^(\d{4})-(\d{2})-(\d{2})$/;
+    const real = (d) => { const m = typeof d === 'string' && D.exec(d); if (!m) return false; const y = +m[1], mo = +m[2], dd = +m[3], t = new Date(Date.UTC(y, mo - 1, dd));
+      return y >= 2020 && y <= 2100 && t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === dd && d <= today; };
+    let o = null; try { o = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { o = null; }
+    const raw = o && Array.isArray(o.days) ? o.days : null;
+    const days = [...new Set(raw ? raw.filter(real) : [])].sort(), d7 = !!(o && o.d7 === 1);
+    if (!days.includes(today)) {
+      days.push(today); days.sort();
+      const n = days.length, late = (Date.parse(today) - Date.parse(days[0])) / 864e5 >= 7;
+      localStorage.setItem(K, JSON.stringify({ v: 1, days: days.slice(0, 1).concat(days.slice(1).slice(-399)), d7: late || d7 ? 1 : 0 }));
+      if (n <= 3) CG.track('visit', { id: String(n) });
+      if (late && !d7) CG.track('visit', { id: 'd7' });
+    } else if (!raw || raw.length !== days.length || raw.some((d, i) => d !== days[i])) {
+      localStorage.setItem(K, JSON.stringify({ v: 1, days: days.slice(0, 1).concat(days.slice(1).slice(-399)), d7: d7 ? 1 : 0 }));
+    }
+  } catch (e) { /* no storage: nothing is counted */ }
   // A share link (#s=…) is opened by share.js, which loads next: it shows the shape, or, if the link cannot be opened and
   // nothing else was asked for, Home with the reason. Home is not put up first only to be taken away again.
   // An exercise link (#e=…) is opened the same way, by player.js.
-  if (!asked() && !/^#[se]=/.test(location.hash)) show();
+  if (!asked() && !/^#[se]=/.test(location.hash)) show(SITE.counterToggled ? 'Counting is now ' + SITE.counterToggled + ' for this site in this browser.' + (SITE.counterToggled === 'off' ? ' Frames of it on other sites follow your browser\'s Do Not Track or Global Privacy Control setting instead.' : '') : '');
 })();

@@ -33,6 +33,7 @@
   <label class="pick">Puzzles
     <select id="practice"></select>
   </label>
+  <button id="browseBtn" title="The puzzle bank: 216 free puzzles in tiers 1-2, and tiers 3-10">Puzzles (1,080)</button>
   <span class="grow"></span>
   <label class="chk"><input type="checkbox" id="labels" checked> Names</label>
   <button id="fit" title="Fit the shape to the screen">Fit</button>
@@ -40,6 +41,7 @@
   <button id="share" title="Copy a link that opens this shape">Share</button>
   <button id="makerBtn" title="Turn the shape on screen into a puzzle link or an embed for a course page">Make puzzle</button>
   <a id="embedAttr" href="./" target="_blank" rel="noopener noreferrer" title="Open this in Code Glyphs, in a new tab">Open in Code Glyphs ↗</a>
+  <a id="embedMake" href="./?make=1" target="_blank" rel="noopener noreferrer" title="Make a lab like this one for your own page">Embed a lab</a>
 </header>
 <main>
   <aside id="palette">
@@ -97,6 +99,7 @@
 <div id="hand" hidden></div>
 <div id="home" hidden></div>
 <div id="maker" hidden role="dialog" aria-modal="true" aria-labelledby="mkHead"></div>
+<div id="browse" hidden role="dialog" aria-modal="true" aria-labelledby="bwHead"></div>
 <script src="js/count.js"></script>
 <script src="js/core.js"></script>
 <script src="js/interp.js"></script>
@@ -111,6 +114,5 @@
 <script src="js/share.js"></script>
 <script src="js/exercise.js"></script>
 <script src="js/player.js"></script>
-<script src="js/maker.js"></script>
 </body>
 </html>
