@@ -252,6 +252,12 @@ button.spot, input.spot, #lexicon.spot { outline: 2px solid #fff; outline-offset
   .hhero { flex-direction: column; align-items: flex-start; }
 }
 .hfoot a { color: var(--val); }
+/* pricing, terms, privacy, refunds, contact: always on the page (above Home, below the dialogs); on a phone at the end of
+   the page, and pinned to the bottom of the screen while Home covers it */
+#legal { flex: none; position: relative; z-index: 41; text-align: center; padding: 3px 12px; border-top: 1px solid var(--line); background: var(--bg); color: var(--dim); font-size: 11.5px; }
+#legal a { color: var(--dim); text-decoration: none; } #legal a:hover, #legal a:focus-visible { color: var(--val); text-decoration: underline; }
+@media (max-width: 900px) { #legal { padding: 4px 10px calc(4px + env(safe-area-inset-bottom, 0px)); } #legal a { display: inline-block; padding: 6px 2px; }
+  body:has(#home:not([hidden])) #legal { position: fixed; left: 0; right: 0; bottom: 0; } #home { padding-bottom: 96px; } }
 
 .t.str { white-space: pre; }
 .ins .hit.touch { display: none; }
@@ -308,7 +314,7 @@ button.spot, input.spot, #lexicon.spot { outline: 2px solid #fff; outline-offset
 @media (max-width: 600px) { .mkgrid { grid-template-columns: 1fr; } .mkrow { flex-direction: column; align-items: stretch; } .mkbox { padding: 14px 12px; } }
 
 /* embed: the editor alone, inside another site's frame. Set before first paint by js/embed.js. */
-html.embed .brand span, html.embed #homeBtn, html.embed header .pick, html.embed #home, html.embed #legend, html.embed .hfoot, html.embed #makerBtn, html.embed #browseBtn { display: none !important; }
+html.embed .brand span, html.embed #homeBtn, html.embed header .pick, html.embed #home, html.embed #legend, html.embed .hfoot, html.embed #makerBtn, html.embed #browseBtn, html.embed #legal { display: none !important; }
 html.embed #embedAttr, html.embed #embedMake { display: inline-block; color: var(--val); white-space: nowrap; font-size: 12px; text-decoration: none; }
 html.embed #embedMake { color: var(--dim); }
 html.embed, html.embed body { height: 100%; overflow: hidden; }

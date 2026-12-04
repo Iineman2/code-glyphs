@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy · Code Glyphs</title>
+<meta name="description" content="Code Glyphs privacy policy: no accounts, no login, no cookies; progress stays in your browser; anonymous GoatCounter event counts with opt-out; payments handled by Dodo Payments.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-16 -16 32 32%27%3E%3Crect x=%27-16%27 y=%27-16%27 width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230f1226%27/%3E%3Cpath d=%27M0,-10L10,0L0,10L-10,0Z%27 fill=%27none%27 stroke=%27%23b79bff%27 stroke-width=%272.4%27/%3E%3Ccircle r=%272.6%27 fill=%27%237ee8c0%27/%3E%3C/svg%3E">
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0e1222; color: #e7ebfb; font: 15px/1.6 "Segoe UI", system-ui, sans-serif; overflow-wrap: anywhere; }
+.w { max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; }
+a { color: #7fe6c6; }
+.back { display: inline-block; margin-bottom: 18px; text-decoration: none; font-weight: 600; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 18px; margin: 28px 0 8px; }
+.dim { color: #8e97bd; }
+.card { background: #151a30; border: 1px solid #2a3158; border-radius: 14px; padding: 14px 18px; margin-top: 16px; }
+ul { padding-left: 20px; }
+li { margin: 4px 0; }
+footer { border-top: 1px solid #2a3158; margin-top: 36px; padding-top: 14px; font-size: 13px; color: #8e97bd; }
+footer a { white-space: nowrap; }
+@media (max-width: 640px) { h1 { font-size: 24px; } }
+</style>
+</head>
+<body>
+<div class="w">
+<a class="back" href="./">← Back to Code Glyphs</a>
+<h1>Privacy Policy</h1>
+<p class="dim">Last updated: 4 December 2026</p>
+
+<div class="card">Code Glyphs is operated by <b>Arya Singh</b>, Mumbai, India. Contact: <a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a>. In short: no accounts, no login, no cookies, and your progress stays in your own browser.</div>
+
+<h2>1. No accounts, no login, no cookies</h2>
+<p>Code Glyphs has no user accounts and sets no cookies. Your lesson progress, solved puzzles, saved shapes and any license key you enter are stored locally in your browser’s <code>localStorage</code> on your device. Code Glyphs itself keeps no server-side database copy of your progress or key (Dodo Payments issues and retains your order and license key as described in sections 3 and 4).</p>
+
+<h2>2. Analytics (GoatCounter)</h2>
+<p>To learn which lessons and puzzles are used, the published site sends top-level pageviews (including the URL query string) and interaction event counts (for example “lesson finished: l2”) to <b>GoatCounter</b> at <code>codeglyphs.goatcounter.com</code>, a privacy-first analytics service. Code Glyphs sets no cookies, sends no account or name, and does no cross-site tracking; GoatCounter processes standard request metadata (such as IP address and browser information) under its own privacy policy without building persistent user profiles. When Code Glyphs is embedded in another site’s page, embed events send an empty analytics referrer so the host page address is not sent.</p>
+<p>You can opt out at any time:</p>
+<ul>
+  <li>Turn on <b>Do Not Track</b> or <b>Global Privacy Control</b> in your browser: nothing is counted (this works on top-level visits and inside cross-site embeds).</li>
+  <li>Open the site with <code>?notrack=1</code> in the address (embeds can use <code>?embed=1&amp;notrack=1</code>, which always suppresses counting inside that frame).</li>
+  <li>Open the site with <code>#toggle-goatcounter</code> at the end of the address to stop counting in that browser (open it again to turn counting back on). Note: because browsers often partition site storage for third-party iframes, <code>#toggle-goatcounter</code> may not carry over into cross-site embeds — use Do Not Track, Global Privacy Control or <code>?notrack=1</code> for embeds.</li>
+</ul>
+<p>These legal pages load no scripts and count nothing.</p>
+
+<h2>3. Payments</h2>
+<p>Purchases of the Full Puzzle Bank are processed solely by <b>Dodo Payments</b>, the Merchant of Record. Dodo Payments collects and processes your billing details, payment card or UPI details, tax compliance records, and the license key it issues for your order, under its own privacy policy. Code Glyphs never sees or stores your payment card details.</p>
+
+<h2>4. License key verification</h2>
+<p>Once checkout and live license verification are enabled, your browser sends your entered license key in an <code>Authorization: Bearer</code> header (never in a web address) to our license service, a Cloudflare Worker. The Worker sends the key to Dodo Payments’ validation API and verifies active product membership against Dodo Payments’ merchant API before serving Tier 3–10 puzzles. A positive check is cached in the Worker’s memory for up to 5 minutes, keyed by a one-way SHA-256 hash of the key, so you are not re-checked on every request. The Worker keeps no database and does not persist, log or echo your key back in responses.</p>
+
+<h2>5. Hosting</h2>
+<p>The site is hosted on GitHub Pages and the license service runs on Cloudflare. Like any web host, they receive standard request information, such as your IP address and browser type, in order to deliver pages, and handle it under their own privacy policies. We do not use it to identify you.</p>
+
+<h2>6. Your choices, deletion and contact</h2>
+<p>Because we keep no user accounts on our servers, clearing this site’s data in your browser removes your local progress and any stored license key (keep your key from your Dodo Payments email to re-enter it later). For billing data, receipts or any privacy request, email <a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a>; we will help directly or pass your request to Dodo Payments where it holds the data.</p>
+
+<h2>7. Changes</h2>
+<p>If how Code Glyphs handles data changes, we will update this page and the date at the top.</p>
+
+<footer><a href="pricing.html">Pricing</a> · <a href="terms.html">Terms</a> · <a href="privacy.html" aria-current="page">Privacy</a> · <a href="refund.html">Refunds</a> · Contact: <a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a> · <a href="https://github.com/Iineman2/code-glyphs/issues" rel="noopener">GitHub Issues</a></footer>
+</div>
+</body>
+</html>
