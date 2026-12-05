@@ -53,7 +53,9 @@
     ix = x; byId = m; return x;   // published only now, all at once
   }
   // ---- the unlock: { key, base } kept in localStorage cg_unlock_v1 (the base may instead come from CG_SITE.paidBase)
+  // On itch.io (shared html-classic.itch.zone origin), license storage and paid fetches are completely disabled so keys never touch shared storage.
   const UKEY = 'cg_unlock_v1', keyOk = (k) => typeof k === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/.test(k);
+  const itchHost = () => (typeof CG.ITCH_HOST === 'boolean' ? CG.ITCH_HOST : /(?:^|\.)itch\.zone$/i.test((typeof location !== 'undefined' && location.hostname) || ''));
   // a base is https (or http on this machine only, for testing); no login, query or hash; ends in /
   // (the same rules, kept in step, are in js/player.js, so a key can be saved before this file is fetched)
   function baseOk(u) {
@@ -65,10 +67,11 @@
       return x.href.replace(/\/?$/, '/');
     } catch (e) { return null; }
   }
-  function saved() { try { const o = JSON.parse(localStorage.getItem(UKEY) || 'null'); return plain(o) ? o : {}; } catch (e) { return {}; } }
-  function unlock() { const o = saved(); return { key: keyOk(o.key) ? o.key : null, base: baseOk(o.base) || baseOk((window.CG_SITE || {}).paidBase) || null }; }
+  function saved() { if (itchHost()) return {}; try { const o = JSON.parse(localStorage.getItem(UKEY) || 'null'); return plain(o) ? o : {}; } catch (e) { return {}; } }
+  function unlock() { if (itchHost()) return { key: null, base: null }; const o = saved(); return { key: keyOk(o.key) ? o.key : null, base: baseOk(o.base) || baseOk((window.CG_SITE || {}).paidBase) || null }; }
   // setUnlock({ baseUrl, key }): either may be left out (kept as it was) or null (forgotten); a malformed one changes nothing
   function setUnlock(o) {
+    if (itchHost()) return false;
     o = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; const s = saved(), n = {};
     if (o.key != null && !keyOk(o.key)) return false;
     if (o.baseUrl != null && !baseOk(o.baseUrl)) return false;
@@ -81,6 +84,7 @@
   // one paid file, as JSON: the key in a header, no cookies, never cached; the answer parsed, never run. An error names
   // the file and the status only (never the key, nor the address).
   function paidJson(u, name) {
+    if (itchHost()) return Promise.reject(E('locked'));
     if (typeof fetch !== 'function') return Promise.reject(E('this browser cannot fetch the paid puzzles'));
     const ac = typeof AbortController === 'function' ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), 15e3);
     return fetch(u.base + name, { headers: { Authorization: 'Bearer ' + u.key }, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: ac ? ac.signal : undefined })
@@ -101,6 +105,7 @@
   }
   // the full index from the paid base: adopted all at once if it checks and fits, or the public index stays exactly as it was
   function upgrade() {
+    if (itchHost()) return Promise.reject(E('locked'));
     if (!ix) return ready().then(upgrade);
     if (!(ix.lk || []).length) return Promise.resolve(ix);
     const u = unlock(); if (!u.key || !u.base) return Promise.reject(E('locked'));

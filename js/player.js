@@ -251,10 +251,25 @@
   function markSolved(id) { try { const s = solvedIds(); if (!s.has(id)) { s.add(id); localStorage.setItem(SOLVED, JSON.stringify([...s].slice(-2000))); } } catch (e) { /* the solve still counts on screen */ } }
   // ---- a locked puzzle (tiers 3-10 on the public site): its title, tier and mode, the unlock, and a way into a free one
   const MODE = { P: 'Predict', F: 'Fix', B: 'Build' };
+  const DEFAULT_SITE = 'https://iineman2.github.io/code-glyphs/', DEFAULT_EMAIL = 'aryasingh080202@gmail.com';
+  function isItchHost(h) { return /(?:^|\.)itch\.zone$/i.test(String(h || '')); }
+  function isItch() { return typeof CG.ITCH_HOST === 'boolean' ? CG.ITCH_HOST : isItchHost(location.hostname); }
+  function canonicalSite() { const u = (window.CG_SITE || {}).siteUrl || ''; return /^https:\/\/[^\s"'<>]+$/.test(u) ? u.replace(/\/?$/, '/') : DEFAULT_SITE; }
+  function siteLabel(u) { try { return new URL(u || canonicalSite()).hostname; } catch (e) { return 'the main site'; } }
+  function contactEmail() { const e = (window.CG_SITE || {}).contactEmail || ''; return /^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(e) ? e : DEFAULT_EMAIL; }
+  function cohortHtml() { const e = contactEmail(); return `<p class="lknote cohort">Teaching a class? <a class="cohortLink" href="mailto:${esc(e)}?subject=${encodeURIComponent('Code Glyphs cohort key')}">Email for a cohort key</a>.</p>`; }
+  function wireCohort(root) { const a = root && root.querySelector('.cohortLink'); if (a) a.onclick = () => { if (CG.track) CG.track('cohort_click'); }; }
   function unlockUrl() { const u = CG.UNLOCK_URL || (window.CG_SITE || {}).unlockUrl || ''; return /^https:\/\/[^\s"'<>]+$/.test(u) ? u : ''; }
-  // the $15 button, wherever it is: counted (unlock_click-t<tier>), then the checkout if there is one, or an honest note if not
-  function buy(tier, out) {
+  // the $15 button, wherever it is: counted (unlock_click-t<tier>), then the checkout if there is one, or an honest note if not.
+  // On itch.io (shared html-classic.itch.zone origin), buyers are sent to the main site to unlock and redeem so keys never touch shared storage.
+  function buy(tier, out, pzId) {
     if (CG.track) CG.track('unlock_click', { id: 't' + tier });
+    if (isItch()) {
+      const dest = canonicalSite() + (pzId && PZ.test(pzId) ? '?pz=' + encodeURIComponent(pzId) : '');
+      window.open(dest, '_blank', 'noopener');
+      if (out) out.innerHTML = `<p class="lknote">Unlocking and license keys happen on <a href="${esc(dest)}" target="_blank" rel="noopener">${esc(siteLabel(dest))}</a> (itch.io shares browser storage across games).</p>`;
+      return true;
+    }
     const u = unlockUrl(); if (u) { window.open(u, '_blank', 'noopener'); return true; }
     const fb = (window.CG_SITE || {}).feedback;
     if (out) out.innerHTML = '<p class="lknote">Checkout is not open yet. Your click was counted (no name, no account), and it tells me to open it sooner. Tiers 1–2 stay free.' + (fb ? ' <a href="' + esc(fb) + '" target="_blank" rel="noopener">Ask to hear when it opens</a>.' : '') + '</p>';
@@ -270,16 +285,30 @@
       prevOpen(-1); if (CG.home) CG.home.hide();
       $('#examples').value = '';
       lk = rec; setPz(rec.id);
-      const card = $('#practiceCard'), m = MODE[rec.mode] || 'Puzzle';
-      card.innerHTML = `<div class="cardhead">Locked puzzle <span class="hint">tier ${rec.tier} · tiers 3–10</span></div>`
-        + `<div class="ptitle"><span class="pk ${rec.mode === 'P' ? 'read' : m.toLowerCase()}">${m}</span> <span id="zTitle">${esc(rec.title)}</span></div>`
-        + '<p class="task">This puzzle is in tiers 3–10: 864 more puzzles, unlocked once for $15. Tiers 1–2 (216 puzzles) are free.</p>'
-        + '<div class="prow"><button id="lkBuy" class="primary">Unlock Tiers 3–10 (864 puzzles) — $15 once</button></div>'
-        + `<div class="prow"><button id="lkFree">Play a free ${m} puzzle</button><button id="lkKey">Have a license key?</button></div><div id="lkMsg"></div>`;
-      card.hidden = false; card.dataset.pz = rec.id; card.dataset.locked = '1'; delete card.dataset.ex;
-      $('#lkBuy').onclick = () => buy(rec.tier, $('#lkMsg'));
-      $('#lkFree').onclick = () => { const id = freePick(rec.mode); if (id) openBank(id).catch((e) => api.say(String(e.message))); };
-      $('#lkKey').onclick = () => CG.openBrowse({ key: true });
+      const card = $('#practiceCard'), m = MODE[rec.mode] || 'Puzzle', itch = isItch();
+      if (itch) {
+        const dest = canonicalSite() + '?pz=' + encodeURIComponent(rec.id), host = siteLabel(dest);
+        card.innerHTML = `<div class="cardhead">Locked puzzle <span class="hint">tier ${rec.tier} · tiers 3–10</span></div>`
+          + `<div class="ptitle"><span class="pk ${rec.mode === 'P' ? 'read' : m.toLowerCase()}">${m}</span> <span id="zTitle">${esc(rec.title)}</span></div>`
+          + `<p class="task">Tiers 3–10 take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. Unlocking and license keys work on <b>${esc(host)}</b> — itch.io shares browser storage across games, so keys are never stored here.</p>`
+          + `<div class="prow"><a id="lkItch" class="btn primary" href="${esc(dest)}" target="_blank" rel="noopener">Unlock or redeem on ${esc(host)} ↗</a></div>`
+          + `<div class="prow"><button id="lkFree">Play a free ${m} puzzle</button></div>${cohortHtml()}<div id="lkMsg"></div>`;
+        card.hidden = false; card.dataset.pz = rec.id; card.dataset.locked = '1'; delete card.dataset.ex;
+        $('#lkItch').onclick = () => { if (CG.track) CG.track('unlock_click', { id: 't' + rec.tier }); };
+        $('#lkFree').onclick = () => { const id = freePick(rec.mode); if (id) openBank(id).catch((e) => api.say(String(e.message))); };
+        wireCohort(card);
+      } else {
+        card.innerHTML = `<div class="cardhead">Locked puzzle <span class="hint">tier ${rec.tier} · tiers 3–10</span></div>`
+          + `<div class="ptitle"><span class="pk ${rec.mode === 'P' ? 'read' : m.toLowerCase()}">${m}</span> <span id="zTitle">${esc(rec.title)}</span></div>`
+          + '<p class="task">Tiers 3–10 take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund.</p>'
+          + '<div class="prow"><button id="lkBuy" class="primary">Unlock Tiers 3–10 (864 puzzles) — $15 once</button></div>'
+          + `<div class="prow"><button id="lkFree">Play a free ${m} puzzle</button><button id="lkKey">Have a license key?</button></div>${cohortHtml()}<div id="lkMsg"></div>`;
+        card.hidden = false; card.dataset.pz = rec.id; card.dataset.locked = '1'; delete card.dataset.ex;
+        $('#lkBuy').onclick = () => buy(rec.tier, $('#lkMsg'), rec.id);
+        $('#lkFree').onclick = () => { const id = freePick(rec.mode); if (id) openBank(id).catch((e) => api.say(String(e.message))); };
+        $('#lkKey').onclick = () => CG.openBrowse({ key: true });
+        wireCohort(card);
+      }
     } finally { opening = false; }
     if (CG.track) CG.track('open_locked', { id: rec.id });
     api.say('This puzzle is in the paid tiers. Tiers 1–2 are free.');
@@ -341,7 +370,8 @@
   }
   CG.player = { open: (hash) => { const got = X.decode(hash); if (got && got.ok) open(got); return got; }, current: () => cur && { fp: cur.fp, ex: cur.ex }, leave,
     openBank, bank: () => bz && { id: bz.id, kind: bz.pz.kind, ask: bz.pz.ask || null, phase: bz.phase, said: bz.said.slice(), answered: bz.answered }, leaveBank,
-    locked: () => lk && { id: lk.id, tier: lk.tier, mode: lk.mode, title: lk.title }, buy, solvedIds, freePick, MODE };
+    locked: () => lk && { id: lk.id, tier: lk.tier, mode: lk.mode, title: lk.title }, buy, solvedIds, freePick, MODE,
+    isItchHost, isItch, canonicalSite, siteLabel, contactEmail, cohortHtml, wireCohort };
   window.addEventListener('hashchange', () => openFromHash(false));   // a link pasted into this same tab
 
   // what a frame shows, as a short name for counting: the exercise's fingerprint, the bank puzzle, or the course page asked for
@@ -397,7 +427,8 @@
   // and in the same place (localStorage cg_unlock_v1), so a key saved before js/bank.js arrives is kept, and found by it.
   if (!CG.bank) {
     const stub = {}, real = () => fetchJs('js/bank.js', () => (CG.bank && CG.bank !== stub ? CG.bank : null), 'The puzzle bank');
-    for (const k of ['ready', 'loadIndex', 'load', 'loadChunk', 'get', 'upgrade']) stub[k] = (...a) => real().then((b) => b[k](...a));
+    for (const k of ['ready', 'loadIndex', 'load', 'loadChunk', 'get']) stub[k] = (...a) => real().then((b) => b[k](...a));
+    stub.upgrade = (...a) => (isItch() ? Promise.reject(new Error('locked')) : real().then((b) => b.upgrade(...a)));
     for (const k of ['peek', 'meta', 'title', 'toPuzzle', 'answer', 'stops']) stub[k] = () => null;
     for (const k of ['entries', 'list', 'tiers']) stub[k] = () => [];
     for (const k of ['prefetch', 'locked']) stub[k] = () => false;
@@ -412,9 +443,10 @@
         return x.href.replace(/\/?$/, '/');
       } catch (e) { return null; }
     };
-    const saved = () => { try { const o = JSON.parse(localStorage.getItem(UKEY) || 'null'); return plain(o) ? o : {}; } catch (e) { return {}; } };
-    const unlock = () => { const o = saved(); return { key: keyOk(o.key) ? o.key : null, base: baseOk(o.base) || baseOk((window.CG_SITE || {}).paidBase) || null }; };
+    const saved = () => { if (isItch()) return {}; try { const o = JSON.parse(localStorage.getItem(UKEY) || 'null'); return plain(o) ? o : {}; } catch (e) { return {}; } };
+    const unlock = () => { if (isItch()) return { key: null, base: null }; const o = saved(); return { key: keyOk(o.key) ? o.key : null, base: baseOk(o.base) || baseOk((window.CG_SITE || {}).paidBase) || null }; };
     stub.setUnlock = (o) => {
+      if (isItch()) return false;
       o = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; const s = saved(), n = {};
       if (o.key != null && !keyOk(o.key)) return false;
       if (o.baseUrl != null && !baseOk(o.baseUrl)) return false;

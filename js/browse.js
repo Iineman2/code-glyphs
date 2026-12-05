@@ -25,9 +25,9 @@
     + '.bwitem span{font-size:13px;overflow:hidden;text-overflow:ellipsis}.bwitem.done{border-color:#3e6f63}.bwitem .pk{margin:0}'
     + '.bwtiers{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}.bwtier{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;gap:2px;opacity:.8}'
     + '.bwtier span{font-size:12px;color:var(--dim)}.bwtier em{font-style:normal;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
-    + '.bwunlock{margin-top:12px;border:1px solid var(--eff);border-radius:12px;padding:10px 12px}.bwunlock p{margin:0 0 8px}.bwunlock .prow{gap:8px}.bwunlock button{min-height:44px}'
+    + '.bwunlock{margin-top:12px;border:1px solid var(--eff);border-radius:12px;padding:10px 12px}.bwunlock p{margin:0 0 8px}.bwunlock .prow{gap:8px}.bwunlock button,.bwunlock a.btn{min-height:44px}.bwunlock a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:8px;padding:5px 11px}.bwunlock a.btn.primary{background:var(--val);color:#06251c;border:1px solid var(--val);font-weight:600}.bwunlock .cohort{margin:8px 0 0;font-size:12px}'
     + '#bwKeyRow{margin-top:8px}#bwKeyRow[hidden]{display:none}#bwKeyRow label{color:var(--dim);font-size:12px}#bwKey{min-height:40px;font:14px Consolas,monospace}#bwMsg{margin-top:8px;min-height:18px}#bwMsg .ok{color:var(--val)}#bwMsg .bad{color:var(--bad)}'
-    + '@media (max-width:600px){.bwbox{padding:14px 12px}.bwlist{max-height:none}.bwunlock .prow button{flex:1 1 100%}}';
+    + '@media (max-width:600px){.bwbox{padding:14px 12px}.bwlist{max-height:none}.bwunlock .prow button,.bwunlock .prow a.btn{flex:1 1 100%}}';
   document.head.appendChild(css);
 
   async function show(o) {
@@ -39,7 +39,7 @@
     const open = CG.bank.tiers().filter((t) => !t.locked).map((t) => t.tier);
     if (!open.includes(tier)) tier = open[0] || 1;
     await draw();
-    const f = keyOpen && o.key ? $('#bwKey') : $('#bwHead'); if (f) f.focus();
+    const f = (keyOpen && o.key && $('#bwKey')) || $('#bwHead'); if (f) f.focus();
     if (CG.track) CG.track('browse_open', { id: CG.bank.locked() ? 'free' : 'all' });
   }
   function hide() { box.hidden = true; box.innerHTML = ''; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) try { lastFocus.focus(); } catch (e) { /* gone */ } }
@@ -62,12 +62,19 @@
         return `<button class="bwitem${s ? ' done' : ''}" data-id="${q.id}" aria-label="${esc(t)}, ${MODE[q.m]}, tier ${q.tier}${s ? ', solved' : ''}"><i>${s ? '✓' : ''}</i><span>${esc(t)}</span><b class="pk ${q.m === 'P' ? 'read' : MODE[q.m].toLowerCase()}">${MODE[q.m]}</b></button>`; }).join('')
       + (L.length ? '' : '<p class="bwnote">No puzzles here.</p>') + `</div>`;
     if (shut.length) {
+      const itch = P.isItch && P.isItch(), cohort = P.cohortHtml ? P.cohortHtml() : '';
       h += `<h3>${span(shut)} · ${num(nShut)} puzzles · locked</h3><div class="bwtiers">`
-        + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em></div>`).join('') + `</div>`
-        + `<div class="bwunlock"><p>${span(shut)}: ${num(nShut)} more puzzles, harder step by step. One payment of $15 unlocks them: no account, no subscription. ${span(open)} stay${open.length > 1 ? '' : 's'} free.</p>`
-        + `<div class="prow"><button id="bwBuy" class="primary">Unlock ${span(shut)} (${num(nShut)} puzzles) — $15 once</button><button id="bwKeyToggle" aria-expanded="${keyOpen}" aria-controls="bwKeyRow">Have a license key?</button></div>`
-        + `<div id="bwKeyRow"${keyOpen ? '' : ' hidden'} class="prow"><label for="bwKey">License key</label><input type="text" id="bwKey" spellcheck="false" autocomplete="off" maxlength="128" placeholder="the key from your receipt" value="${esc(CG.bank.unlock().key || '')}"><button id="bwKeySave">Save key</button></div>`
-        + `<div id="bwMsg" role="status"></div></div>`;
+        + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em></div>`).join('') + `</div>`;
+      if (itch) {
+        const dest = P.canonicalSite(), host = P.siteLabel(dest);
+        h += `<div class="bwunlock"><p>${span(shut)} take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. Unlocking and redeeming license keys happen on <b>${esc(host)}</b> (itch.io shares browser storage across games, so keys are never stored inside this frame).</p>`
+          + `<div class="prow"><a id="bwItch" class="btn primary" href="${esc(dest)}" target="_blank" rel="noopener">Unlock or redeem on ${esc(host)} ↗</a></div>${cohort}<div id="bwMsg" role="status"></div></div>`;
+      } else {
+        h += `<div class="bwunlock"><p>${span(shut)} take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. ${span(open)} stay${open.length > 1 ? '' : 's'} free.</p>`
+          + `<div class="prow"><button id="bwBuy" class="primary">Unlock ${span(shut)} (${num(nShut)} puzzles) — $15 once</button><button id="bwKeyToggle" aria-expanded="${keyOpen}" aria-controls="bwKeyRow">Have a license key?</button></div>`
+          + `<div id="bwKeyRow"${keyOpen ? '' : ' hidden'} class="prow"><label for="bwKey">License key</label><input type="text" id="bwKey" spellcheck="false" autocomplete="off" maxlength="128" placeholder="the key from your receipt" value="${esc(CG.bank.unlock().key || '')}"><button id="bwKeySave">Save key</button></div>`
+          + `${cohort}<div id="bwMsg" role="status"></div></div>`;
+      }
     }
     h += '</div>';
     box.innerHTML = h; note = '';
@@ -76,11 +83,14 @@
     box.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; draw().then(() => focusOn('[data-mode="' + mode + '"]')); }; });
     box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { const id = b.dataset.id; hide(); P.openBank(id).catch((e) => api.say(String(e.message))); }; });
     const buy = $('#bwBuy'); if (buy) buy.onclick = () => P.buy(shut[0].tier, $('#bwMsg'));
+    const bi = $('#bwItch'); if (bi) bi.onclick = () => { if (CG.track) CG.track('unlock_click', { id: 't' + shut[0].tier }); };
     const kt = $('#bwKeyToggle'); if (kt) kt.onclick = () => { keyOpen = !keyOpen; $('#bwKeyRow').hidden = !keyOpen; kt.setAttribute('aria-expanded', String(keyOpen)); if (keyOpen) $('#bwKey').focus(); };
     const ks = $('#bwKeySave'); if (ks) { ks.onclick = saveKey; $('#bwKey').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') saveKey(); }; }
+    if (P.wireCohort) P.wireCohort(box);
   }
   const focusOn = (s) => { const b = box.querySelector(s); if (b) b.focus(); };
   function saveKey() {
+    if (P.isItch && P.isItch()) return;
     const v = $('#bwKey').value.trim(), msg = $('#bwMsg');
     if (!CG.bank.keyOk(v)) { msg.innerHTML = '<span class="bad">That does not look like a license key: 8 to 128 letters, digits and dashes, as on your receipt.</span>'; return; }
     if (!CG.bank.setUnlock({ key: v })) { msg.innerHTML = '<span class="bad">This browser would not keep the key (storage is off). Try again in a normal window.</span>'; return; }
@@ -96,7 +106,7 @@
     if (!box.contains(e.target) || e.key === 'Escape' || e.key === 'Tab') e.stopPropagation();
     if (e.key === 'Escape') { hide(); return; }
     if (e.key === 'Tab') {
-      const f = [...box.querySelectorAll('button, input, [tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
+      const f = [...box.querySelectorAll('button, input, a[href], [tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
       if (!f.length) return;
       if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
     }

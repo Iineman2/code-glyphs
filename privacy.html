@@ -28,7 +28,7 @@ footer a { white-space: nowrap; }
 <div class="w">
 <a class="back" href="./">← Back to Code Glyphs</a>
 <h1>Privacy Policy</h1>
-<p class="dim">Last updated: 4 December 2026</p>
+<p class="dim">Last updated: 5 December 2026</p>
 
 <div class="card">Code Glyphs is operated by <b>Arya Singh</b>, Mumbai, India. Contact: <a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a>. In short: no accounts, no login, no cookies, and your progress stays in your own browser.</div>
 
@@ -49,7 +49,7 @@ footer a { white-space: nowrap; }
 <p>Purchases of the Full Puzzle Bank are processed solely by <b>Dodo Payments</b>, the Merchant of Record. Dodo Payments collects and processes your billing details, payment card or UPI details, tax compliance records, and the license key it issues for your order, under its own privacy policy. Code Glyphs never sees or stores your payment card details.</p>
 
 <h2>4. License key verification</h2>
-<p>Once checkout and live license verification are enabled, your browser sends your entered license key in an <code>Authorization: Bearer</code> header (never in a web address) to our license service, a Cloudflare Worker. The Worker sends the key to Dodo Payments’ validation API and verifies active product membership against Dodo Payments’ merchant API before serving Tier 3–10 puzzles. A positive check is cached in the Worker’s memory for up to 5 minutes, keyed by a one-way SHA-256 hash of the key, so you are not re-checked on every request. The Worker keeps no database and does not persist, log or echo your key back in responses.</p>
+<p>When you enter a license key, your browser sends it in an <code>Authorization: Bearer</code> header (never in a web address) to our license service, a Cloudflare Worker. The Worker sends the key to Dodo Payments’ validation API and verifies active product membership against Dodo Payments’ merchant API before serving Tier 3–10 puzzles. A positive check is cached in the Worker’s memory for up to 5 minutes, keyed by a one-way SHA-256 hash of the key, so you are not re-checked on every request. The Worker keeps no database and does not persist, log or echo your key back in responses.</p>
 
 <h2>5. Hosting</h2>
 <p>The site is hosted on GitHub Pages and the license service runs on Cloudflare. Like any web host, they receive standard request information, such as your IP address and browser type, in order to deliver pages, and handle it under their own privacy policies. We do not use it to identify you.</p>

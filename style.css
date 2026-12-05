@@ -279,6 +279,9 @@ button.spot, input.spot, #lexicon.spot { outline: 2px solid #fff; outline-offset
 #xResult .ok { color: var(--val); } #xResult .bad { color: var(--bad); }
 #embedAttr, #embedMake { display: none; }
 .lknote { color: var(--dim); margin: 8px 0 0; } .lknote a { color: var(--val); }
+.cohort { font-size: 12px; }
+#practiceCard a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; padding: 5px 11px; background: var(--panel2); border: 1px solid var(--line); color: inherit; }
+#practiceCard a.btn.primary { background: var(--val); color: #06251c; border-color: var(--val); font-weight: 600; }
 #browse { position: fixed; inset: 0; z-index: 46; background: #0a0d1bd9; overflow-y: auto; padding: 24px 12px; }
 #maker { position: fixed; inset: 0; z-index: 45; background: #0a0d1bd9; overflow-y: auto; padding: 24px 12px; }
 #maker[hidden] { display: none; }
@@ -338,7 +341,7 @@ html.embed .lex { height: 52px; }
 @media (max-width: 480px) {
   #practiceCard .prow { gap: 10px; }
   #practiceCard .prow > span { flex: 1 0 100%; }
-  #practiceCard .prow button, #practiceCard .prow input, html.embed #embedAttr, html.embed #embedMake { min-height: 44px; }
+  #practiceCard .prow button, #practiceCard .prow a.btn, #practiceCard .prow input, html.embed #embedAttr, html.embed #embedMake { min-height: 44px; }
   html.embed #embedAttr, html.embed #embedMake { display: inline-flex; align-items: center; }
   #zYes, #zNo, .zopt { flex: 1 1 88px; font-size: 16px; }
   #zAnswer { font-size: 16px; }
