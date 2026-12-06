@@ -136,6 +136,7 @@
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') return navigator.clipboard.writeText(text).then(() => true, () => fallback());
     return Promise.resolve(fallback());
   }
+  CG.share.copy = copy;
   function share() {
     if (!api.ready()) return;   // the JavaScript pane has a mistake: the shape is not what is written there
     const lock = (api.shareLock && api.shareLock()) || (api.runLock && api.runLock() && 'Answer the puzzle first. Then its shape can be shared.');

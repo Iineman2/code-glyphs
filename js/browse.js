@@ -11,7 +11,7 @@
   const $ = (s) => document.querySelector(s), box = $('#browse'), api = CG.api, P = CG.player, MODE = P.MODE;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const num = (n) => n.toLocaleString('en-US');
-  let tier = 1, mode = '', keyOpen = false, lastFocus = null, note = '', seq = 0, visit = 0, redeemId = null;
+  let tier = 1, mode = '', keyOpen = false, lastFocus = null, note = '', seq = 0, visit = 0, redeemId = null, checkingKey = false;
   // the panel's own look comes with it (style.css, part of every page load, holds only the frame of #browse)
   const css = document.createElement('style');
   css.textContent = '.bwbox{position:relative;max-width:860px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 20px 18px}'
@@ -45,11 +45,17 @@
       return;
     }
     if (currentVisit !== visit) return;
+    if (o.offer && CG.bank.locked() && CG.bank.canUnlock()) {
+      await CG.bank.upgrade().catch(() => {});
+      if (currentVisit !== visit) return;
+    }
     const open = CG.bank.tiers().filter((t) => !t.locked).map((t) => t.tier);
     if (!open.includes(tier)) tier = open[0] || 1;
     await draw(!!o.samples);
     if (currentVisit !== visit) return;
-    const f = (keyOpen && o.key && $('#bwKey')) || $('#bwHead'); if (f) f.focus();
+    const f = (keyOpen && o.key && $('#bwKey')) || (o.offer && ($('#bwBuy') || $('#bwItch'))) || $('#bwHead');
+    if (f) f.focus();
+    if (o.offer && CG.bank.locked() && CG.track) CG.track('unlock_offer');
     if (CG.track) CG.track('browse_open', { id: CG.bank.locked() ? 'free' : 'all' });
   }
   function hide() { visit++; box.hidden = true; box.innerHTML = ''; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) try { lastFocus.focus(); } catch (e) { /* gone */ } }
@@ -82,7 +88,7 @@
       h += `<h3>${span(shut)} · ${num(nShut - samples)} locked${samples ? ' · ' + samples + ' free samples' : ''}</h3><div class="bwtiers">`
         + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em></div>`).join('') + `</div>`;
       if (itch) {
-        const dest = P.canonicalSite(), host = P.siteLabel(dest);
+        const dest = P.itchDestination('unlock=1'), host = P.siteLabel(dest);
         h += `<div class="bwunlock"><p>${span(shut)} take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. Unlocking and redeeming license keys happen on <b>${esc(host)}</b> (itch.io shares browser storage across games, so keys are never stored inside this frame).</p>`
           + `<div class="prow"><a id="bwItch" class="btn primary" href="${esc(dest)}" target="_blank" rel="noopener">Unlock or redeem on ${esc(host)} ↗</a></div>${cohort}<div id="bwMsg" role="status"></div></div>`;
       } else {
@@ -100,28 +106,39 @@
     box.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; draw().then(() => focusOn('[data-mode="' + mode + '"]')); }; });
     box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { const id = b.dataset.id; hide(); P.openBank(id).catch(P.bankError); }; });
     box.querySelectorAll('[data-teaser]').forEach((b) => { b.onclick = () => { hide(); CG.openTeaser(+b.dataset.teaser); }; });
-    const buy = $('#bwBuy'); if (buy) buy.onclick = () => P.buy(shut[0].tier, $('#bwMsg'));
-    const unlockLink = $('#bwUnlockLink'); if (unlockLink) unlockLink.onclick = () => { const target = buy || $('#bwItch'); target.focus(); target.scrollIntoView({ block: 'center' }); };
-    const bi = $('#bwItch'); if (bi) bi.onclick = () => { if (CG.track) CG.track('unlock_click', { id: 't' + shut[0].tier }); };
+    const offerShown = () => { if (CG.track) CG.track('unlock_offer'); };
+    const buy = $('#bwBuy'); if (buy) buy.onclick = () => { offerShown(); P.buy(shut[0].tier, $('#bwMsg')); };
+    const unlockLink = $('#bwUnlockLink'); if (unlockLink) unlockLink.onclick = () => { offerShown(); const target = buy || $('#bwItch'); target.focus(); target.scrollIntoView({ block: 'center' }); };
+    const bi = $('#bwItch'); if (bi) bi.onclick = () => { offerShown(); if (CG.track) CG.track('itch_checkout_link', { id: 't' + shut[0].tier }); };
     const kt = $('#bwKeyToggle'); if (kt) kt.onclick = () => { keyOpen = !keyOpen; $('#bwKeyRow').hidden = !keyOpen; kt.setAttribute('aria-expanded', String(keyOpen)); if (keyOpen) $('#bwKey').focus(); };
     const ks = $('#bwKeySave'); if (ks) { ks.onclick = saveKey; $('#bwKey').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') saveKey(); }; }
     if (P.wireCohort) P.wireCohort(box);
   }
   const focusOn = (s) => { const b = box.querySelector(s); if (b) b.focus(); };
-  function saveKey() {
-    if (P.isItch && P.isItch()) return;
-    const v = $('#bwKey').value.trim(), msg = $('#bwMsg');
+  async function saveKey() {
+    if ((P.isItch && P.isItch()) || checkingKey) return;
+    const field = $('#bwKey'), button = $('#bwKeySave'), v = field.value.trim(), msg = $('#bwMsg');
     if (!CG.bank.keyOk(v)) { msg.innerHTML = '<span class="bad">That does not look like a license key: 8 to 128 letters, digits and dashes, as on your receipt.</span>'; return; }
+    const previous = CG.bank.unlock().key;
     if (!CG.bank.setUnlock({ key: v })) { msg.innerHTML = '<span class="bad">This browser would not keep the key (storage is off). Try again in a normal window.</span>'; return; }
     if (CG.track) CG.track('unlock_key_saved');
     if (!CG.bank.canUnlock()) { msg.innerHTML = '<span class="ok">Key saved in this browser.</span> Tiers 3–10 open here as soon as unlocking goes live; you will not need to enter it again.'; return; }
+    checkingKey = field.disabled = button.disabled = true;
     msg.textContent = 'Checking the key…';
     const currentVisit = visit;
-    CG.bank.upgrade().then(() => {
-      if (currentVisit !== visit) return;
-      if (redeemId && P.locked()?.id === redeemId) { hide(); P.openBank(redeemId).catch(P.bankError); return; }
-      note = 'Unlocked: every tier is open.'; tier = 3; draw().then(() => focusOn('#bwHead'));
-    }, () => { if (currentVisit === visit && $('#bwMsg')) $('#bwMsg').innerHTML = '<span class="bad">That key was not accepted.</span> Check it against your receipt, or try again later.'; });
+    try {
+      await CG.bank.upgrade();
+    } catch (err) {
+      if (CG.bank.unlock().key === v && previous !== v) CG.bank.setUnlock({ key: previous });
+      if (currentVisit === visit && $('#bwMsg')) $('#bwMsg').innerHTML = '<span class="bad">That key could not be verified.</span> Check it against your receipt and try again.';
+      return;
+    } finally {
+      checkingKey = field.disabled = button.disabled = false;
+    }
+    if (CG.track) CG.track('unlock_verified');
+    if (currentVisit !== visit) return;
+    if (redeemId && P.locked()?.id === redeemId) { hide(); P.openBank(redeemId).catch(P.bankError); return; }
+    note = 'Unlocked: every tier is open.'; tier = 3; draw().then(() => focusOn('#bwHead'));
   }
   // Esc closes; Tab stays inside the panel (caught first, on the window, so it holds wherever the focus is while it is open).
   // Other keys reach what has the focus inside the panel (Enter in the key field), and never the editor behind it.

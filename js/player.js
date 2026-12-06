@@ -1,6 +1,4 @@
-// Code Glyphs · the exercise card: opens an exercise link (#e=…) in the puzzle card and judges it with the same checker as
-// the puzzles (CG.practice.checkProgram). Opening never runs anything. Attempts are kept as "e:<fp>" work, apart from free
-// building, and stars go in codeglyphs.v2 (never in the course's own puzzle stars).
+// Exercise links and the rated puzzle bank. Their scores are separate from course stars.
 (function () {
   'use strict';
   const CG = window.CG;
@@ -20,8 +18,7 @@
     return { v: 2 };
   }
   function best(fp) { const o = v2(), r = o && o.x && typeof o.x === 'object' ? o.x[fp] : null; return Array.isArray(r) && Number.isInteger(r[0]) ? Math.max(0, Math.min(3, r[0])) : 0; }
-  // Each entry is [stars, day, at]: "at" orders the entries by when they were last written (never by key order: keys that
-  // look like whole numbers, such as "38305755", always come first in an object). Over MAX_X, the oldest go, never fp itself.
+  // Use timestamps for eviction because numeric keys can sort ahead of older entries.
   const atOf = (r) => (Array.isArray(r) ? (Number.isFinite(r[2]) ? r[2] : Number.isFinite(r[1]) ? r[1] * 864e5 : 0) : 0);
   function keep(fp, n) {
     try {
@@ -40,9 +37,7 @@
   }
 
   function clearHash() { if (!/^#e=/.test(location.hash)) return; try { history.replaceState(null, '', location.href.replace(/#.*$/, '')); } catch (e) { location.hash = ''; } }
-  // Leaving the exercise (anything else is opened): Names come back, and the link leaves the address so a reload does not
-  // bring the exercise back over what is open now. keepHash: another exercise is replacing this one, and the address
-  // already holds the new one's link, which must stay.
+  // Preserve the URL fragment when it already points to the next exercise.
   function leave(keepHash) {
     if (!cur) return;
     const was = cur; cur = null;
@@ -113,8 +108,7 @@
     $('#xReset').onclick = () => { api.forget('e:' + cur.fp); const inputs = {}; inputs[ex.fn] = ex.c[0].slice(); opening = true; try { api.load(cur.puzzle.src, inputs, ex.fn, 'e:' + cur.fp); } finally { opening = false; } cur.failed = null; draw(); };
     const w = $('#xWatch'); if (w) w.onclick = () => api.watch(ex.fn, cur.failed);
   }
-  // Check: the shape is run on every case, here and now. The starting shape is tried once too: if it already gives every
-  // answer, the link is not a puzzle at all, and nothing is scored.
+  // An exercise whose starter already passes cannot earn a score.
   function check() {
     if (!cur) return;
     if (!api.ready()) { draw('<span class="bad">The JavaScript pane has a mistake, so the shape is not what is written there. Fix it first, then check again.</span>'); return; }
@@ -127,23 +121,17 @@
       const score = r.par ? `<div class="score"><span class="stars">${stars(r.stars)}</span><span class="dimstars">${'★'.repeat(3 - r.stars)}</span> Your shape: <b class="${r.pieces <= r.par.p ? 'ok' : ''}">${r.pieces} pieces</b> (par ${r.par.p}), <b class="${r.steps <= r.par.s ? 'ok' : ''}">${r.steps} steps</b> (par ${r.par.s}).</div>` : '';
       draw(`<span class="ok">${esc(r.msg)}</span>${score}`); return;
     }
-    // A hidden case stays hidden, as the maker promised its author: neither its values nor what it should give are said,
-    // it is not offered to watch, and it is not put in the Run panel.
+  // Do not expose hidden cases in feedback or Run.
     if (r.hidden) { cur.failed = null; draw('<span class="bad">Passed all shown cases, but failed a hidden check.</span>'); return; }
     cur.failed = r.show || null;
     if (cur.failed) api.showCase(cur.ex.fn, cur.failed);
     draw(`<span class="bad">${esc(r.msg)}</span>` + (r.show ? ' <button id="xWatch">Watch this case</button>' : ''));
   }
 
-  // ---- a puzzle of the rated bank, opened by ?pz=<id> (also inside a frame: ?embed=1&pz=<id>). Unrated: it is judged here
-  // and its stars are kept like a link's ("z:<id>"), never in the course's. Build and Fix are judged as the course's puzzles
-  // are; Read asks for the result, the number of turns, or a call at each pause, in the order the run reaches them, and is
-  // judged against the published shape run here (no answer is shipped). Leaving it (a lesson, a course puzzle, an example,
-  // a #e= or #s= link) takes ?pz= out of the address.
+  // Resolve Predict answers by running the supplied shape. Store bank stars under z:<id>.
   let bz = null, lk = null;   // bz: { id, pz, ans, said, phase, answered, failed, nn, labelsWas }; lk: the locked marker on show
   const PZ = /^[PFB]-[a-z2-7]{6}$/;
-  // loadSeq: each open (a bank puzzle, or anything else) takes a new number; a bank load that comes back to find the number
-  // moved on was overtaken, and touches neither the page nor the address. A dropped load's ?pz= leaves the address too.
+  // loadSeq prevents an older puzzle request from replacing the current view.
   let loadSeq = 0, pending = false;
   function loading(on) { document.documentElement.classList.toggle('puzzle-loading', !!on && !CG.embed); }
   function drop() { loadSeq++; loading(false); if (pending) { pending = false; setPz(bz?.id || lk?.id || null); } }
@@ -249,7 +237,20 @@
     on('#zYes', () => pick(true)); on('#zNo', () => pick(false));
     on('#zWatch', () => api.watch(pz.fn, bz.failed));
     on('#zPrev', () => step(-1)); on('#zNext', () => step(1));
-    on('#zMore', () => CG.openBrowse({ samples: true }));
+    on('#zMore', () => CG.openBrowse({ offer: true, samples: true }));
+    on('#zShare', async () => {
+      const url = new URL(canonicalSite());
+      url.searchParams.set('pz', pz.id);
+      url.searchParams.set('utm_source', 'share');
+      const status = $('#zShareStatus');
+      if (await CG.share.copy(url.href)) {
+        status.textContent = 'Challenge link copied.';
+        if (CG.track) CG.track('challenge_shared');
+      } else {
+        window.prompt('Copy this challenge link:', url.href);
+      }
+    });
+    if ($('#zMore') && CG.track) CG.track('unlock_offer');
     card.querySelectorAll('.zopt').forEach((b) => { b.onclick = () => readIs(pz.o[+b.dataset.o]); });
     const a = $('#zAnswer'); if (a) a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') readIs(a.value); };
   }
@@ -269,22 +270,34 @@
   function isItchHost(h) { return /(?:^|\.)itch\.zone$/i.test(String(h || '')); }
   function isItch() { return typeof CG.ITCH_HOST === 'boolean' ? CG.ITCH_HOST : isItchHost(location.hostname); }
   function canonicalSite() { const u = (window.CG_SITE || {}).siteUrl || ''; return /^https:\/\/[^\s"'<>]+$/.test(u) ? u.replace(/\/?$/, '/') : DEFAULT_SITE; }
+  function itchDestination(query) {
+    const params = new URLSearchParams(query);
+    params.set('utm_source', 'itch');
+    params.set('utm_campaign', 'first_customers');
+    if (new URLSearchParams(location.search).get('notrack') === '1') params.set('notrack', '1');
+    return canonicalSite() + '?' + params;
+  }
   function siteLabel(u) { try { return new URL(u || canonicalSite()).hostname; } catch (e) { return 'the main site'; } }
   function contactEmail() { const e = (window.CG_SITE || {}).contactEmail || ''; return /^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(e) ? e : DEFAULT_EMAIL; }
   function cohortHtml() { const e = contactEmail(); return `<p class="lknote cohort">Teaching a class? <a class="cohortLink" href="mailto:${esc(e)}?subject=${encodeURIComponent('Code Glyphs cohort key')}">Email for a cohort key</a>.</p>`; }
   function wireCohort(root) { const a = root && root.querySelector('.cohortLink'); if (a) a.onclick = () => { if (CG.track) CG.track('cohort_click'); }; }
   function unlockUrl() { const u = CG.UNLOCK_URL || (window.CG_SITE || {}).unlockUrl || ''; return /^https:\/\/[^\s"'<>]+$/.test(u) ? u : ''; }
-  // the $15 button, wherever it is: counted (unlock_click-t<tier>), then the checkout if there is one, or an honest note if not.
-  // On itch.io (shared html-classic.itch.zone origin), buyers are sent to the main site to unlock and redeem so keys never touch shared storage.
+  // Redeem on the main site to keep keys out of itch's shared origin.
   function buy(tier, out, pzId) {
-    if (CG.track) CG.track('unlock_click', { id: 't' + tier });
     if (isItch()) {
-      const dest = canonicalSite() + (pzId && PZ.test(pzId) ? '?pz=' + encodeURIComponent(pzId) : '');
+      if (CG.track) CG.track('itch_checkout_link', { id: 't' + tier });
+      const dest = itchDestination(pzId && PZ.test(pzId) ? 'pz=' + encodeURIComponent(pzId) : 'unlock=1');
       window.open(dest, '_blank', 'noopener');
       if (out) out.innerHTML = `<p class="lknote">Unlocking and license keys happen on <a href="${esc(dest)}" target="_blank" rel="noopener">${esc(siteLabel(dest))}</a> (itch.io shares browser storage across games).</p>`;
       return true;
     }
-    const u = unlockUrl(); if (u) { window.open(u, '_blank', 'noopener'); return true; }
+    if (CG.track) CG.track('unlock_click', { id: 't' + tier });
+    const u = unlockUrl();
+    if (u) {
+      if (CG.track) CG.track('checkout_open', { id: 't' + tier });
+      window.open(u, '_blank', 'noopener');
+      return true;
+    }
     const fb = (window.CG_SITE || {}).feedback;
     if (out) out.innerHTML = '<p class="lknote">Checkout is not open yet. Your click was counted (no name, no account), and it tells me to open it sooner. Tiers 1–2 stay free.' + (fb ? ' <a href="' + esc(fb) + '" target="_blank" rel="noopener">Ask to hear when it opens</a>.' : '') + '</p>';
     return false;
@@ -304,7 +317,7 @@
       card.innerHTML = CG.bankView.locked(rec);
       card.hidden = false; card.dataset.pz = rec.id; card.dataset.locked = '1'; delete card.dataset.ex;
       if (isItch()) {
-        $('#lkItch').onclick = () => { if (CG.track) CG.track('unlock_click', { id: 't' + rec.tier }); };
+        $('#lkItch').onclick = () => { if (CG.track) CG.track('itch_checkout_link', { id: 't' + rec.tier }); };
       } else {
         $('#lkBuy').onclick = () => buy(rec.tier, $('#lkMsg'), rec.id);
         $('#lkKey').onclick = () => CG.openBrowse({ key: true });
@@ -313,7 +326,7 @@
       if (!CG.embed) $('#zTitle').focus({ preventScroll: true });
       wireCohort(card);
     } finally { opening = false; }
-    if (CG.track) CG.track('open_locked', { id: rec.id });
+    if (CG.track) { CG.track('open_locked', { id: rec.id }); CG.track('unlock_offer'); }
     api.say('This puzzle is in the paid tiers. Tiers 1–2 are free.');
   }
   function checkBank() {
@@ -374,16 +387,12 @@
   CG.player = { open: (hash) => { const got = X.decode(hash); if (got && got.ok) open(got); return got; }, current: () => cur && { fp: cur.fp, ex: cur.ex }, leave,
     openBank, bankError, bank: () => bz && { id: bz.id, kind: bz.pz.kind, ask: bz.pz.ask || null, phase: bz.phase, said: bz.said.slice(), answered: bz.answered }, leaveBank,
     locked: () => lk && { id: lk.id, tier: lk.tier, mode: lk.mode, title: lk.title }, buy, solvedIds, freePick, MODE,
-    isItchHost, isItch, canonicalSite, siteLabel, contactEmail, cohortHtml, wireCohort };
+    isItchHost, isItch, canonicalSite, itchDestination, siteLabel, contactEmail, cohortHtml, wireCohort };
   window.addEventListener('hashchange', () => openFromHash(false));   // a link pasted into this same tab
 
-  // what a frame shows, as a short name for counting: the exercise's fingerprint, the bank puzzle, or the course page asked for
   const q0 = new URLSearchParams(location.search), clean = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
-  // (a bank puzzle asked for by ?pz= is named by its id from the start, before it has loaded)
   const fpNow = () => clean(cur ? cur.fp : bz ? bz.id : lk ? lk.id : PZ.test(q0.get('pz') || '') ? q0.get('pz') : ['p', 'l', 'ex'].map((k) => (q0.has(k) ? k + q0.get(k) : '')).join('')) || 'shape';
-  // In a frame, "Open in Code Glyphs" opens the same thing on the page itself, in a new tab: the same address without
-  // embed=1, so ?p=, ?l=, ?ex=, #e= and #s= all come along, with from=embed-<fp> so the visit can be counted there.
-  // "Embed a lab" opens Make puzzle on the page itself (?make=1), for whoever wants a lab like this on their own page.
+  // Keep the exercise or puzzle in links that leave a frame.
   const attr = $('#embedAttr'), mk = $('#embedMake');
   let repoint = () => {};   // set again whenever what the frame shows is known (a bank puzzle, free or locked, once loaded)
   if (attr) {
@@ -423,10 +432,7 @@
     CG.maker = lazy;
     $('#makerBtn').onclick = () => { lazy.show(); };
   }
-  // The bank's loader (js/bank.js) is fetched the same way, by ?pz= or the puzzle bank panel. Until it arrives CG.bank is a
-  // stand-in: its loading calls fetch js/bank.js and hand over to the real one (which replaces it); the others know nothing yet.
-  // The unlock settings (setUnlock, unlock, canUnlock, keyOk) work in the stand-in already, by the same rules as in js/bank.js
-  // and in the same place (localStorage cg_unlock_v1), so a key saved before js/bank.js arrives is kept, and found by it.
+  // Keep the stub's unlock storage in sync with bank.js so a key can be saved before it loads.
   if (!CG.bank) {
     const stub = {}, real = () => fetchJs('js/bank.js', () => (CG.bank && CG.bank !== stub ? CG.bank : null), 'The puzzle bank');
     for (const k of ['ready', 'loadIndex', 'load', 'loadChunk', 'get']) stub[k] = (...a) => real().then((b) => b[k](...a));
@@ -460,8 +466,6 @@
     stub.unlock = unlock; stub.keyOk = keyOk; stub.canUnlock = () => { const u = unlock(); return !!(u.key && u.base); };
     stub.real = real; CG.bank = stub;
   }
-  // the puzzle bank panel (js/browse.js): opened by the Puzzles buttons, on Home and in the header
-  // (the bank's index starts loading at once, beside the panel's script; the panel says so itself if the index cannot load)
   CG.openBrowse = (o) => {
     drop();
     const seq = loadSeq;
@@ -485,9 +489,6 @@
     await openBank(id).catch(bankError);
   };
   const bb = $('#browseBtn'); if (bb) bb.onclick = () => CG.openBrowse({ samples: !!(bz && CG.bank.isTeaser(bz.id)) });
-  // counting: a frame says what it shows (embed_open-<fp>), once, and which site it sits in (embed_host-<host>, when that is
-  // another site); every solve inside it is also an embed_solved-<fp>. Outside a frame, a visit that came from a frame's
-  // links is an embed_clickthrough-<fp>. Nothing is sent unless js/count.js is counting (see there).
   if (CG.track) {
     const t0 = CG.track;
     if (CG.embed) {
@@ -500,22 +501,27 @@
     const from = q0.get('from');
     if (!CG.embed && from && /^embed-[A-Za-z0-9_-]{1,64}$/.test(from)) CG.track('embed_clickthrough', { id: from.slice(6) });
   }
-  // ?make=1 (from "Embed a lab"): Make puzzle opens over the page, with no Home in front of it; from= and make= then leave the
-  // address, so a reload neither counts the visit again nor opens the dialog again
+  // Remove one-off actions from the URL so reload does not repeat them.
   if (!CG.embed && (q0.get('make') === '1' || /^embed-/.test(q0.get('from') || ''))) {
     if (q0.get('make') === '1' && CG.maker) CG.maker.show();
     try { const u = new URL(location.href); u.searchParams.delete('make'); u.searchParams.delete('from'); if (u.href !== location.href) history.replaceState(null, '', u.href); } catch (e) { /* the address stays */ }
   }
   openFromHash(true);
-  // ?pz=<id>: a share or exercise link in the same address is opened instead (it is what was sent); otherwise the puzzle
-  // loads, and if it cannot be opened, the page says why (Home, outside a frame)
   const want = q0.get('pz');
   if (want !== null && !/^#[se]=/.test(location.hash)) {
-    openBank(want).then(() => { repoint(); if (CG.embedOpen) CG.embedOpen(); }, (e) => {
+    openBank(want).then(() => {
+      repoint();
+      if (CG.embedOpen) CG.embedOpen();
+      else if (lk && !isItch() && q0.get('redeem') === '1') CG.openBrowse({ key: true });
+    }, (e) => {
       loading(false); setPz(null); repoint();
       const msg = 'That bank puzzle could not be opened: ' + (e && e.message ? e.message : 'unknown') + '.';
       if (CG.home && !CG.embed) CG.home.show(msg); else api.say(msg);
       if (CG.embedOpen) CG.embedOpen();
     });
   } else if (CG.embedOpen) CG.embedOpen();
+  else if (want === null && !location.hash && !isItch()) {
+    if (q0.get('redeem') === '1') CG.openBrowse({ key: true });
+    else if (q0.get('unlock') === '1') CG.openBrowse({ offer: true });
+  }
 })();

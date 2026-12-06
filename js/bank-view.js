@@ -38,7 +38,7 @@
         + '</div>'
         + (par ? `<p class="parline">Three stars · At most ${par.p} pieces and ${par.s} steps.</p>` : '') + '</details>';
     }
-    if (!CG.embed && n && sample) h += '<div class="prow"><button id="zMore">See the full bank · $15 once</button></div>';
+    if (!CG.embed && n && sample) h += '<div class="prow"><button id="zMore">Unlock 856 more puzzles · $15 once</button><button id="zShare">Copy challenge link</button></div><p id="zShareStatus" role="status"></p>';
     const entries = CG.bank.entries();
     const first = sample ? pz.tier === 3 : entries[0]?.id === bz.id;
     const last = sample ? pz.tier === 10 : entries[entries.length - 1]?.id === bz.id;
@@ -49,7 +49,7 @@
     let h = heading(rec.mode === 'P' ? 'read' : m.toLowerCase(), rec.title, 'Locked puzzle · tier ' + rec.tier, 0)
       + '<p class="task">This puzzle is part of the full bank. Unlock all ten tiers for $15 once, or play a free puzzle.</p>';
     if (P.isItch()) {
-      const dest = P.canonicalSite() + '?pz=' + encodeURIComponent(rec.id), host = esc(P.siteLabel(dest));
+      const dest = P.itchDestination('pz=' + encodeURIComponent(rec.id)), host = esc(P.siteLabel(dest));
       h += `<div class="prow"><a id="lkItch" class="btn primary" href="${esc(dest)}" target="_blank" rel="noopener">Unlock or redeem on ${host} ↗</a></div>`
         + `<p class="parline">License keys are redeemed on ${host} because itch.io shares storage across games.</p>`;
     } else {

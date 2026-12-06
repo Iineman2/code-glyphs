@@ -24,6 +24,10 @@ h3 { font-size: 16px; margin: 0 0 4px; }
 .price small { display: block; margin-top: 4px; font-size: 14px; font-weight: 500; color: #8e97bd; }
 .card ul { padding-left: 20px; margin: 12px 0 0; }
 .card li { margin: 4px 0; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 16px 0 0; }
+.actions a { min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; }
+.actions .buy { background: #7fe6c6; color: #0e1222; border-radius: 8px; padding: 8px 14px; text-decoration: none; }
+.actions a:focus-visible { outline: 2px solid #b79bff; outline-offset: 3px; }
 .note { background: #1b2140; border: 1px solid #2a3158; border-left: 3px solid #f6b55e; border-radius: 10px; padding: 12px 16px; margin-top: 20px; }
 footer { border-top: 1px solid #2a3158; margin-top: 36px; padding-top: 14px; font-size: 13px; color: #8e97bd; }
 footer a { white-space: nowrap; }
@@ -56,10 +60,11 @@ footer a { white-space: nowrap; }
       <li>Enter the key in your browser under <b>Puzzles (1,080)</b> to unlock Tiers 3–10 with no account required</li>
       <li>Everything in Free stays included</li>
     </ul>
+    <div class="actions"><a class="buy" href="./?unlock=1">Get the full bank</a><a href="./?redeem=1">Redeem a key</a></div>
   </section>
 </div>
 
-<div class="note"><b>How unlocking works:</b> after checkout, copy the license key from your Dodo Payments receipt, open <b>Puzzles (1,080)</b> in Code Glyphs, choose <b>Have a license key?</b>, and save it in your browser.</div>
+<div class="note"><b>How unlocking works:</b> copy the license key from your Dodo Payments receipt, then <a href="./?redeem=1">redeem it in Code Glyphs</a> on the browser where you want to play.</div>
 
 <h2>Payment, taxes and invoices</h2>
 <p>Payments are processed by <b>Dodo Payments</b>, which acts as the Merchant of Record: it takes the payment, handles any sales tax, VAT or GST that applies where you live, and issues your receipt or invoice. Code Glyphs never sees or stores your card or UPI details.</p>

@@ -370,9 +370,13 @@
       + (par ? `<p class="parline">Three stars: solve it with at most ${par.p} pieces and ${par.s} steps.</p>` : '') + '</details>';
     if (ex.kind !== 'read') h += '<div class="prow secondary"><button id="pHint">Hint</button><button id="pReset">Start over</button></div>';
     h += `<div class="prow nav"><button id="pPrev"${cur ? '' : ' disabled'}>‹ Previous</button><button id="pNext"${cur < EX.length - 1 ? '' : ' disabled'}>Next ›</button></div>`;
+    if (!CG.embed && ex.id === 'r1' && done[ex.id] && window.CG_SITE?.sampler) {
+      h += '<div class="prow"><button id="pSample">Try a harder puzzle</button></div>';
+    }
     renderCard(card, h);
     if (result && !CG.embed) $('#pResult').focus({ preventScroll: true });
     $('#pPrev').onclick = () => open(cur - 1); $('#pNext').onclick = () => open(cur + 1);
+    const sample = $('#pSample'); if (sample) sample.onclick = () => CG.openTeaser(3);
     $('#pCheck').onclick = ex.kind === 'read' ? checkRead : checkBuild;
     if (ex.kind === 'read') { const a = $('#pAnswer'); a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') checkRead(); }; }
     else { $('#pHint').onclick = () => { $('#pResult').innerHTML = `<span class="hintline">${esc(ex.hint)}</span>`; }; $('#pReset').onclick = () => open(cur, true); }

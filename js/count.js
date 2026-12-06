@@ -1,15 +1,4 @@
-// Code Glyphs · optional anonymous counting. Does nothing unless the published page sets window.CG_SITE.counter
-// (a GoatCounter site code) and is served over https (never on localhost, 127.0.0.1 or a file). It sends event names such
-// as "lesson_done-l2": no names, no accounts, and never the address of the page around a frame (every count sends an empty
-// referrer, so GoatCounter's r= is left out). Inside a frame (?embed=1) GoatCounter is told it may count (allow_frame) but
-// not to count the frame as a page view: the frame sends its own embed_* events instead.
-// Opting out:
-//  - #toggle-goatcounter (again to opt back in) is kept in this site's storage: it stops counting on this site in that
-//    browser, and in frames of it on pages of this same site. A frame on another site's page may not see it (browsers keep
-//    a separate storage for each site a frame sits in), so it is not promised there.
-//  - a frame on another site's page honours what does reach it: the browser's Do Not Track or Global Privacy Control
-//    setting, and ?notrack=1 in the frame's address (e.g. ?embed=1&notrack=1, for a host that wants no counting at all).
-//    Both are honoured on this site's own pages too.
+// Anonymous event counting. See privacy.html for frame behavior and opt-outs.
 (function () {
   'use strict';
   const site = window.CG_SITE || {}, code = site.counter, L = location, N = window.navigator || {};
@@ -20,12 +9,55 @@
   } catch (e) { /* no storage: no opt-out to read */ }
   let no = false; try { no = new URLSearchParams(L.search).get('notrack') === '1'; } catch (e) { no = false; }
   if (no || N.doNotTrack === '1' || window.doNotTrack === '1' || N.globalPrivacyControl === true) { site.optedOut = true; return; }
-  const queue = []; let ready = false;
+  function taggedSource(url) {
+    const source = url.searchParams.get('utm_source');
+    return /^(x|itch|dev|hashnode|share)$/.test(source || '') ? source : '';
+  }
+  const here = new URL(L.href);
+  const itch = /(?:^|\.)itch\.zone$/i.test(here.hostname);
+  let source = itch ? 'itch-embed' : taggedSource(here);
+  try {
+    // The static pricing page has no scripts. Read only an allowlisted source
+    // from the same site's pricing URL when someone follows its unlock link.
+    const ref = document.referrer && new URL(document.referrer);
+    if (!source && ref && ref.origin === here.origin && ref.pathname.endsWith('/pricing.html')) source = taggedSource(ref);
+    if (!source && ref && ref.origin === 'https://iineman2.itch.io') source = 'itch';
+    if (source) sessionStorage.setItem('cg_traffic_source', source);
+    else {
+      const saved = sessionStorage.getItem('cg_traffic_source');
+      if (/^(x|itch|dev|hashnode|share)$/.test(saved || '')) source = saved;
+    }
+  } catch (err) { /* counting works without browser storage */ }
+  source ||= 'other';
+  const steps = {
+    open_bank: 'puzzle_open', puzzle_open: 'puzzle_open', open_exercise: 'puzzle_open',
+    bank_solved: 'puzzle_solved', puzzle_solved: 'puzzle_solved', exercise_solved: 'puzzle_solved',
+    unlock_offer: 'offer_shown', checkout_open: 'checkout_open', unlock_verified: 'unlock_verified',
+    itch_checkout_link: 'itch_handoff',
+    cohort_click: 'classroom_click', challenge_shared: 'challenge_shared',
+  };
+  const seen = new Set(), queue = []; let ready = false;
   const send = (e) => { try { window.goatcounter.count({ path: e.name + (e.id ? '-' + e.id : ''), title: e.name, event: true, referrer: '' }); } catch (err) { /* counting must never break the page */ } };
-  window.CG_TRACK = (e) => { if (ready) send(e); else if (queue.length < 200) queue.push(e); };
+  const count = (e) => { if (ready) send(e); else if (queue.length < 200) queue.push(e); };
+  window.CG_TRACK = (e) => {
+    count(e);
+    const step = steps[e.name];
+    if (typeof step === 'string' && !seen.has(step)) {
+      seen.add(step);
+      count({ name: 'funnel_' + step, id: source });
+      if (step === 'puzzle_solved') {
+        try {
+          const day = new Date().toISOString().slice(0, 10), last = localStorage.getItem('cg_solve_day');
+          if (last && last < day) count({ name: 'funnel_later_day_solve', id: source });
+          localStorage.setItem('cg_solve_day', day);
+        } catch (err) { /* a repeat solve needs local storage to be counted */ }
+      }
+    }
+  };
+  count({ name: 'funnel_arrival', id: source });
   const s = document.createElement('script');
   s.async = true; s.src = 'https://gc.zgo.at/count.js'; s.setAttribute('data-goatcounter', 'https://' + code + '.goatcounter.com/count');
-  if ((window.CG || {}).embed) s.setAttribute('data-goatcounter-settings', '{"allow_frame":true,"no_onload":true}');
+  if ((window.CG || {}).embed || itch) s.setAttribute('data-goatcounter-settings', '{"allow_frame":true,"no_onload":true}');
   s.onload = () => { ready = true; queue.splice(0).forEach(send); };
   document.head.appendChild(s);
   site.counting = true;
