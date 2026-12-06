@@ -15,6 +15,7 @@
   const base = me && me.src ? me.src.replace(/[^/]*$/, '') : 'js/', pad = (t) => 'c' + String(t).padStart(2, '0');
   let ix = null, byId = null, ixP = null, upP = null;
   const titles = Object.create(null), paid = Object.create(null);   // titles of locked puzzles (kept after an unlock); chunks served by the paid base
+  const teasers = new Map();
   const inject = (url) => new Promise((ok, no) => {
     const s = doc.createElement('script'), t = setTimeout(() => end(no, E('timeout ' + url)), 15e3), end = (f, x) => { clearTimeout(t); s.remove(); f(x); };
     s.onload = () => end(ok); s.onerror = () => end(no, E('failed ' + url)); s.src = url; doc.head.appendChild(s);
@@ -44,12 +45,16 @@
     }
     if (names.some((c, i) => (per[i + 1] || 0) !== x.chunks[c].n)) throw E('bad index');
     if (x.daily !== undefined && !(Array.isArray(x.daily) && x.daily.every((d) => isId(d) && seen[d]))) throw E('bad index');
+    if (x.teasers !== undefined && !(Array.isArray(x.teasers) && x.teasers.length === 8
+      && x.teasers.every((s, i) => Array.isArray(s) && s.length === 2 && isId(s[0])
+        && int(s[1], 0, 127) && (x.lk || []).some((e) => e[0] === s[0] && e[2] === i + 3)))) throw E('bad teasers');
     return x;
   }
   function adopt(raw) {
     const x = check(raw === undefined ? CG.bankIndex : raw), m = Object.create(null);
     for (const e of x.e) m[e[0]] = e;
     for (const e of x.lk || []) { const k = e.slice(); k.lk = 1; m[e[0]] = k; titles[e[0]] = e[3]; }
+    for (const [i, [id, cc]] of (x.teasers || []).entries()) teasers.set(id, { tier: i + 3, cc });
     ix = x; byId = m; return x;   // published only now, all at once
   }
   // ---- the unlock: { key, base } kept in localStorage cg_unlock_v1 (the base may instead come from CG_SITE.paidBase)
@@ -118,9 +123,9 @@
     }).finally(() => { upP = null; }));
   }
   // one record, against its index entry and its chunk
-  function good(r, cid, tier) {
+  function good(r, cid, tier, sample) {
     const q = plain(r) && meta(r.id);
-    if (!q || q.chunk !== cid || r.m !== q.m || r.tier !== tier || r.r !== q.r || r.cc !== q.cc) return false;
+    if (!q || q.chunk !== cid || r.m !== q.m || r.tier !== tier || r.r !== q.r || r.cc !== (sample ? teasers.get(r.id)?.cc : q.cc)) return false;
     if (typeof r.t !== 'string' || typeof r.p !== 'string' || typeof r.hint !== 'string' || typeof r.fn !== 'string' || !/^[A-Za-z_$][\w$]*$/.test(r.fn) || !strs(r.params)) return false;
     if (r.src !== undefined && typeof r.src !== 'string') return false;
     if (r.names !== undefined && typeof r.names !== 'boolean') return false;
@@ -136,15 +141,20 @@
   }
   CG.bankPut = function (id, build, list) {
     try { if (!ix) adopt(); } catch (e) { return; }
-    if (typeof id !== 'string' || !own(ix.chunks, id) || ix.chunks[id].lock || !Array.isArray(list)) return;   // a locked chunk is put only after the unlock
-    const tier = +id.slice(1), exp = ix.e.filter((e) => e[2] === tier);
+    const sample = id === 'teasers';
+    if (typeof id !== 'string' || (!sample && (!own(ix.chunks, id) || ix.chunks[id].lock)) || !Array.isArray(list)) return;
+    const tier = +id.slice(1), exp = sample ? [...teasers.keys()] : ix.e.filter((e) => e[2] === tier).map((e) => e[0]);
     if (build !== ix.b) { bad[id] = 1; return; }
     // stage the whole chunk: exactly the ids the index gives this chunk, each once, in a list with no holes (a sparse
     // slot is not skipped: it fails), every record well formed. Until all of that holds, nothing is published.
     const seen = Object.create(null);
-    if (list.length !== exp.length) return;
-    for (let i = 0; i < list.length; i++) { const x = list[i]; if (!own(list, i) || !good(x, id, tier) || seen[x.id]) return; seen[x.id] = 1; }
-    if (!exp.every((e) => seen[e[0]])) return;
+    if (list.length !== exp.length || (sample && !teasers.size)) return;
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i], t = sample ? teasers.get(x?.id)?.tier : tier;
+      if (!own(list, i) || !t || !good(x, sample ? pad(t) : id, t, sample) || seen[x.id]) return;
+      seen[x.id] = 1;
+    }
+    if (!exp.every((id) => seen[id])) return;
     let want, par;
     try { want = list.map((x) => (x.w ? x.w.map(CG.value) : null)); par = list.map((x) => x.par || null); } catch (e) { return; }
     // then publish it, all at once
@@ -217,13 +227,30 @@
   const list = (f) => { const { m, tier, minR = 0, maxR = 1e4, cc = 0, locked } = f || {}; return (ix ? (locked && ix.lk ? ix.e.concat(ix.lk).sort((a, b) => a[1] - b[1]) : ix.e) : []).map((e) => meta(e[0])).filter((q) => (!m || q.m === m) && (!tier || q.tier === tier) && q.r >= minR && q.r <= maxR && (q.cc & cc) === cc); };
   // a record; for a locked puzzle with no unlock set, the locked marker instead (and nothing is requested)
   const marker = (q) => Object.freeze({ locked: true, id: q.id, tier: q.tier, mode: q.m, title: q.t });
-  const get = (id) => (isId(id) ? ready().then(() => { const q = meta(id); if (!q) throw E('no puzzle ' + id); if (q.locked && !canUnlock()) return marker(q); return load(q.chunk).then(() => recs[id]); }) : Promise.reject(E('no puzzle')));
+  function loadTeasers() {
+    if (done.teasers) return Promise.resolve();
+    return wait.teasers || (wait.teasers = inject(base + 'bank/teasers.js?v=' + (CG.APP_BUILD || ix.b)).then(() => {
+      if (!done.teasers) throw E('bad sampler');
+    }).finally(() => { delete wait.teasers; }));
+  }
+  const get = (id) => (isId(id) ? ready().then(async () => {
+    const q = meta(id);
+    if (!q) throw E('no puzzle ' + id);
+    if (teasers.has(id)) {
+      // A saved key can open the rest of the bank. A rejected key still leaves the free sampler playable.
+      await Promise.all([loadTeasers(), q.locked && canUnlock() ? upgrade().catch(() => {}) : null]);
+      return recs[id];
+    }
+    if (q.locked && !canUnlock()) return marker(q);
+    await load(q.chunk);
+    return recs[id];
+  }) : Promise.reject(E('no puzzle')));
   // per tier: its count, its puzzles of each mode, whether it is locked, and up to three titles of a locked tier
   const tiers = () => { const out = []; for (let t = 1; ix && t <= 10; t++) { const all = list({ tier: t, locked: true }), modes = { P: 0, F: 0, B: 0 }; all.forEach((q) => { modes[q.m]++; }); out.push({ tier: t, n: ix.chunks[pad(t)].n, locked: !!ix.chunks[pad(t)].lock, modes, sample: all.filter((q) => q.locked).filter((q, i, a) => i % Math.max(1, Math.floor(a.length / 3)) === 0).slice(0, 3).map((q) => q.t) }); } return out; };
   // the tiers either side of t, when the browser is idle (or after half a second where it has no idle callback)
   const later = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 500 }) : setTimeout(fn, 500));
   const prefetch = (t) => { for (const n of [t - 1, t + 1]) if (Number.isInteger(n) && n > 0 && n < 11 && !(ix && ix.chunks[pad(n)].lock && !canUnlock())) later(() => load(pad(n)).catch(() => {})); };
   CG.bank = { ready, loadIndex: ready, load, loadChunk: (t) => load(typeof t === 'number' ? pad(t) : t), get, peek: (id) => (isId(id) && own(recs, id) ? recs[id] : null), meta, entries: () => list(), list, toPuzzle, prefetch, stops, answer,
-    tiers, title: (id) => (isId(id) ? (own(recs, id) ? recs[id].t : titles[id] || null) : null), locked: () => !!(ix && (ix.lk || []).length), setUnlock, unlock, canUnlock, upgrade, keyOk,
+    tiers, teaser: (tier) => [...teasers.keys()][tier - 3], isTeaser: (id) => teasers.has(id), title: (id) => (isId(id) ? (own(recs, id) ? recs[id].t : titles[id] || null) : null), locked: () => !!(ix && (ix.lk || []).length), setUnlock, unlock, canUnlock, upgrade, keyOk,
     _reg: (id, items) => CG.bankPut(id, ix && ix.b, items) };
 })();

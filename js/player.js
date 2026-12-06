@@ -203,7 +203,9 @@
       setPz(id); drawBank();
     } finally { opening = false; }
     if (CG.track) CG.track('open_bank', { id });
-    if (CG.bank.prefetch) CG.bank.prefetch(pz.tier);
+    if (CG.bank.isTeaser(id)) {
+      if (CG.track) CG.track('teaser_open', { id });
+    } else if (CG.bank.prefetch) CG.bank.prefetch(pz.tier);
     return pz;
   }
   function drawBank(result) {
@@ -230,7 +232,11 @@
     } else if (!bz.answered) {
       h += `<div class="prow"><input type="text" id="zAnswer" placeholder="your answer" spellcheck="false"><button id="zCheck" class="primary">Check</button></div>`;
     }
-    h += `<div id="zResult">${result || ''}</div><div class="prow nav"><button id="zPrev">‹ Previous</button><button id="zNext">Next ›</button></div>`;
+    const sampling = CG.bank.isTeaser(pz.id) && CG.bank.locked();
+    h += `<div id="zResult">${result || ''}</div><div class="prow nav"><button id="zPrev"${sampling && pz.tier === 3 ? ' disabled' : ''}>‹ Previous</button><button id="zNext"${sampling && pz.tier === 10 ? ' disabled' : ''}>Next ›</button></div>`;
+    if (!CG.embed && n && sampling) {
+      h += '<div class="prow"><span>Want more challenges like this?</span><button id="zMore">See the full bank · $15 once</button></div>';
+    }
     card.innerHTML = h; card.hidden = false; card.dataset.pz = pz.id; delete card.dataset.ex; delete card.dataset.locked;
     const on = (s, f) => { const el = $(s); if (el) el.onclick = f; };
     on('#zCheck', pz.kind === 'read' ? () => readIs($('#zAnswer').value) : checkBank);
@@ -240,10 +246,15 @@
     on('#zYes', () => pick(true)); on('#zNo', () => pick(false));
     on('#zWatch', () => api.watch(pz.fn, bz.failed));
     on('#zPrev', () => step(-1)); on('#zNext', () => step(1));
+    on('#zMore', () => CG.openBrowse());
     card.querySelectorAll('.zopt').forEach((b) => { b.onclick = () => readIs(pz.o[+b.dataset.o]); });
     const a = $('#zAnswer'); if (a) a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') readIs(a.value); };
   }
-  function step(d) { const L = CG.bank.entries(), i = L.findIndex((q) => q.id === bz.id), q = L[i + d]; if (q) openBank(q.id).catch((e) => api.say(String(e.message))); }
+  function step(d) {
+    if (CG.bank.isTeaser(bz.id) && CG.bank.locked()) return CG.openTeaser(bz.pz.tier + d);
+    const L = CG.bank.entries(), i = L.findIndex((q) => q.id === bz.id), q = L[i + d];
+    if (q) openBank(q.id).catch((e) => api.say(String(e.message)));
+  }
   function solved(n, msg) { keep('z:' + bz.pz.id, n); markSolved(bz.pz.id); if (CG.track) CG.track('bank_solved', { id: bz.pz.id, stars: n }); return msg; }
   // solved bank puzzles, for the ticks in the puzzle bank: cg_solved_v1 = [id, ...] (anything unreadable starts again)
   const SOLVED = 'cg_solved_v1';
@@ -301,7 +312,7 @@
         card.innerHTML = `<div class="cardhead">Locked puzzle <span class="hint">tier ${rec.tier} · tiers 3–10</span></div>`
           + `<div class="ptitle"><span class="pk ${rec.mode === 'P' ? 'read' : m.toLowerCase()}">${m}</span> <span id="zTitle">${esc(rec.title)}</span></div>`
           + '<p class="task">Tiers 3–10 take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund.</p>'
-          + '<div class="prow"><button id="lkBuy" class="primary">Unlock Tiers 3–10 (864 puzzles) — $15 once</button></div>'
+          + '<div class="prow"><button id="lkBuy" class="primary">Unlock Tiers 3–10 (' + (CG.bank.teaser(3) ? 856 : 864) + ' puzzles) — $15 once</button></div>'
           + `<div class="prow"><button id="lkFree">Play a free ${m} puzzle</button><button id="lkKey">Have a license key?</button></div>${cohortHtml()}<div id="lkMsg"></div>`;
         card.hidden = false; card.dataset.pz = rec.id; card.dataset.locked = '1'; delete card.dataset.ex;
         $('#lkBuy').onclick = () => buy(rec.tier, $('#lkMsg'), rec.id);
@@ -461,6 +472,13 @@
   // the puzzle bank panel (js/browse.js): opened by the Puzzles buttons, on Home and in the header
   // (the bank's index starts loading at once, beside the panel's script; the panel says so itself if the index cannot load)
   CG.openBrowse = (o) => { CG.bank.ready().catch(() => {}); return fetchJs('js/browse.js', () => CG.browse || null, 'The puzzle bank panel').then((b) => b.show(o), (e) => api.say(e.message + '. Try again.')); };
+  CG.openTeaser = async (tier) => {
+    try {
+      await CG.bank.ready();
+      const id = CG.bank.teaser(tier);
+      if (id) await openBank(id);
+    } catch (e) { api.say(e.message + '. Try again.'); }
+  };
   const bb = $('#browseBtn'); if (bb) bb.onclick = () => CG.openBrowse();
   // counting: a frame says what it shows (embed_open-<fp>), once, and which site it sits in (embed_host-<host>, when that is
   // another site); every solve inside it is also an embed_solved-<fp>. Outside a frame, a visit that came from a frame's

@@ -42,6 +42,10 @@
     h += '</div><p class="hfoot">Stars: one for solving a puzzle, one for using no more pieces than par, one for taking no more steps than par. Your progress is kept in this browser.</p>'
       + (SITE.feedback ? '<p class="hfoot">Something confusing or broken? <a href="' + esc(SITE.feedback) + '" target="_blank" rel="noopener">Tell me what happened</a>.' + (SITE.counting ? ' This page counts which lessons and puzzles are opened and finished. It does not know who you are. Open it with #toggle-goatcounter to stop that on this site in this browser; frames of it on other sites follow your browser\'s Do Not Track or Global Privacy Control setting.' : '') + '</p>' : '') + '</div>';
     const el = $('#home'); el.innerHTML = h; el.hidden = false;
+    if (SITE.sampler) {
+      el.querySelector('.hbtns').insertAdjacentHTML('afterend', '<p><button id="hHard">Try a hard one</button> <small>8 free hard puzzles · Full bank $15 once</small></p>');
+      $('#hHard').onclick = () => CG.openTeaser(3);
+    }
     $('#hClose').onclick = hide;
     $('#hStart').onclick = () => { if (resume < 0) CG.practice.open(Math.max(0, EX.findIndex((x) => !pp[x.id]))); else CG.lessons.open(resume, page); };
     $('#hFree').onclick = () => { hide(); const s = $('#examples'); const nums = [...s.options].map((x) => x.value).filter((v) => /^\d+$/.test(v)); s.value = s.querySelector('option[value="last"]') ? 'last' : nums[nums.length - 1]; s.dispatchEvent(new Event('change')); };   // your last build if there is one, otherwise a blank shape

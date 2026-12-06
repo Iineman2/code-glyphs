@@ -51,7 +51,8 @@
     if (my !== seq || box.hidden) return;
     const solved = P.solvedIds(), L = CG.bank.list({ tier }).filter((q) => !mode || q.m === mode);
     const nOpen = open.reduce((a, t) => a + t.n, 0), nShut = shut.reduce((a, t) => a + t.n, 0), span = (ts) => ts.length ? 'Tier' + (ts.length > 1 ? 's ' + ts[0].tier + '–' + ts[ts.length - 1].tier : ' ' + ts[0].tier) : '';
-    const done = CG.bank.list().filter((q) => solved.has(q.id)).length;
+    const done = CG.bank.list({ locked: true }).filter((q) => solved.has(q.id)).length;
+    const samples = shut.filter((t) => CG.bank.teaser(t.tier)).length;
     let h = `<div class="bwbox"><button id="bwClose" title="Close (Esc)">×</button>`
       + `<h2 id="bwHead" tabindex="-1">Puzzle bank <span>${num(all)} puzzles · ${done} solved</span></h2>`
       + `<h3>${span(open)} · ${num(nOpen)} ${shut.length ? 'free ' : ''}puzzles</h3>`
@@ -63,15 +64,15 @@
       + (L.length ? '' : '<p class="bwnote">No puzzles here.</p>') + `</div>`;
     if (shut.length) {
       const itch = P.isItch && P.isItch(), cohort = P.cohortHtml ? P.cohortHtml() : '';
-      h += `<h3>${span(shut)} · ${num(nShut)} puzzles · locked</h3><div class="bwtiers">`
-        + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em></div>`).join('') + `</div>`;
+      h += `<h3>${span(shut)} · ${num(nShut - samples)} locked${samples ? ' · ' + samples + ' free samples' : ''}</h3><div class="bwtiers">`
+        + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em>${CG.bank.teaser(t.tier) ? `<button data-teaser="${t.tier}" aria-label="Try one free from tier ${t.tier}">Try one free</button>` : ''}</div>`).join('') + `</div>`;
       if (itch) {
         const dest = P.canonicalSite(), host = P.siteLabel(dest);
         h += `<div class="bwunlock"><p>${span(shut)} take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. Unlocking and redeeming license keys happen on <b>${esc(host)}</b> (itch.io shares browser storage across games, so keys are never stored inside this frame).</p>`
           + `<div class="prow"><a id="bwItch" class="btn primary" href="${esc(dest)}" target="_blank" rel="noopener">Unlock or redeem on ${esc(host)} ↗</a></div>${cohort}<div id="bwMsg" role="status"></div></div>`;
       } else {
         h += `<div class="bwunlock"><p>${span(shut)} take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. ${span(open)} stay${open.length > 1 ? '' : 's'} free.</p>`
-          + `<div class="prow"><button id="bwBuy" class="primary">Unlock ${span(shut)} (${num(nShut)} puzzles) — $15 once</button><button id="bwKeyToggle" aria-expanded="${keyOpen}" aria-controls="bwKeyRow">Have a license key?</button></div>`
+          + `<div class="prow"><button id="bwBuy" class="primary">Unlock ${span(shut)} (${num(nShut - samples)} puzzles) — $15 once</button><button id="bwKeyToggle" aria-expanded="${keyOpen}" aria-controls="bwKeyRow">Have a license key?</button></div>`
           + `<div id="bwKeyRow"${keyOpen ? '' : ' hidden'} class="prow"><label for="bwKey">License key</label><input type="text" id="bwKey" spellcheck="false" autocomplete="off" maxlength="128" placeholder="the key from your receipt" value="${esc(CG.bank.unlock().key || '')}"><button id="bwKeySave">Save key</button></div>`
           + `${cohort}<div id="bwMsg" role="status"></div></div>`;
       }
@@ -82,6 +83,7 @@
     box.querySelectorAll('[data-tier]').forEach((b) => { b.onclick = () => { tier = +b.dataset.tier; draw().then(() => focusOn('[data-tier="' + tier + '"]')); }; });
     box.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; draw().then(() => focusOn('[data-mode="' + mode + '"]')); }; });
     box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { const id = b.dataset.id; hide(); P.openBank(id).catch((e) => api.say(String(e.message))); }; });
+    box.querySelectorAll('[data-teaser]').forEach((b) => { b.onclick = () => { hide(); CG.openTeaser(+b.dataset.teaser); }; });
     const buy = $('#bwBuy'); if (buy) buy.onclick = () => P.buy(shut[0].tier, $('#bwMsg'));
     const bi = $('#bwItch'); if (bi) bi.onclick = () => { if (CG.track) CG.track('unlock_click', { id: 't' + shut[0].tier }); };
     const kt = $('#bwKeyToggle'); if (kt) kt.onclick = () => { keyOpen = !keyOpen; $('#bwKeyRow').hidden = !keyOpen; kt.setAttribute('aria-expanded', String(keyOpen)); if (keyOpen) $('#bwKey').focus(); };
