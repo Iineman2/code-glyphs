@@ -4,7 +4,16 @@
 (function () {
   'use strict';
   let on = false;
-  try { on = new URLSearchParams(location.search).get('embed') === '1'; } catch (e) { on = false; }
+  try {
+    const q = new URLSearchParams(location.search);
+    on = q.get('embed') === '1';
+    if (!on && !/^#[se]=/.test(location.hash) && (q.has('pz') || q.has('p'))) {
+      if (q.has('pz')) document.documentElement.classList.add('puzzle-loading');
+      const link = document.createElement('link');
+      link.id = 'puzzleStyle'; link.rel = 'stylesheet'; link.href = 'puzzle.css';
+      document.head.appendChild(link);
+    }
+  } catch (e) { on = false; }
   if (!on) return;
   document.documentElement.classList.add('embed');
   (window.CG = window.CG || {}).embed = true;

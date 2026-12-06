@@ -185,6 +185,11 @@
     st.view = { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - (ch - pad) / s / 2, w, h }; applyView();
   }
   function applyView() { const v = st.view; $('#canvas').setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`); }
+  function zoom(k, p) {
+    const v = st.view, w = Math.min(Math.max(v.w * k, 120), 12000), r = w / v.w;
+    p = p || { x: v.x + v.w / 2, y: v.y + v.h / 2 };
+    st.view = { x: p.x - (p.x - v.x) * r, y: p.y - (p.y - v.y) * r, w, h: v.h * r }; applyView();
+  }
   function paintSel() {
     const sc = $('#scene');
     sc.querySelectorAll('.sel,.cur').forEach((x) => x.classList.remove('sel', 'cur'));
@@ -656,9 +661,7 @@
     svg.addEventListener('dblclick', (e) => { const at = document.elementFromPoint(e.clientX, e.clientY), nd = at && at.closest('.nd'); if (nd && nd.dataset.open) openByName(nd.dataset.open); });
     svg.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const p = svgPoint(e), k = e.deltaY > 0 ? 1.12 : 1 / 1.12, v = st.view;
-      const w = Math.min(Math.max(v.w * k, 120), 12000), r = w / v.w;
-      st.view = { x: p.x - (p.x - v.x) * r, y: p.y - (p.y - v.y) * r, w, h: v.h * r }; applyView();
+      zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, svgPoint(e));
     }, { passive: false });
   }
 
@@ -688,6 +691,7 @@
     lastBuild();
     $('#labels').onchange = (e) => { flushCode(); st.labels = e.target.checked; st.view = null; refresh({ keepDraft: true }); };
     $('#undo').onclick = undo; $('#fit').onclick = fit;
+    $('#zoomOut').onclick = () => zoom(1.35); $('#zoomIn').onclick = () => zoom(1 / 1.35);
     $('#run').onclick = play; $('#quickRun').onclick = play; $('#step').onclick = step; $('#reset').onclick = () => stopRun(true);
     $('#code').addEventListener('input', () => { clearTimeout(codeTimer); if (st.trace) stopRun(true); keepDraft(); codeMsg('…', true); codeTimer = setTimeout(() => { codeTimer = null; fromCode(); }, 450); });
     $('#code').addEventListener('blur', flushCode);

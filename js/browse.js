@@ -11,7 +11,7 @@
   const $ = (s) => document.querySelector(s), box = $('#browse'), api = CG.api, P = CG.player, MODE = P.MODE;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const num = (n) => n.toLocaleString('en-US');
-  let tier = 1, mode = '', keyOpen = false, lastFocus = null, note = '', seq = 0;
+  let tier = 1, mode = '', keyOpen = false, lastFocus = null, note = '', seq = 0, visit = 0, redeemId = null;
   // the panel's own look comes with it (style.css, part of every page load, holds only the frame of #browse)
   const css = document.createElement('style');
   css.textContent = '.bwbox{position:relative;max-width:860px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 20px 18px}'
@@ -29,22 +29,32 @@
     + '#bwKeyRow{margin-top:8px}#bwKeyRow[hidden]{display:none}#bwKeyRow label{color:var(--dim);font-size:12px}#bwKey{min-height:40px;font:14px Consolas,monospace}#bwMsg{margin-top:8px;min-height:18px}#bwMsg .ok{color:var(--val)}#bwMsg .bad{color:var(--bad)}'
     + '@media (max-width:600px){.bwbox{padding:14px 12px}.bwlist{max-height:none}.bwunlock .prow button,.bwunlock .prow a.btn{flex:1 1 100%}}';
   document.head.appendChild(css);
+  css.textContent += '.bwbox .bwsummary{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px;color:var(--val);font-weight:600}.bwsummary:before{content:"▸"}.bwsamples[open] .bwsummary:before{content:"▾"}.bwsamples{margin:12px 0;border-block:1px solid var(--line)}.bwsamplegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:6px;padding:0 0 12px}.bwsamplegrid button{display:grid;text-align:left;gap:2px;min-height:48px}.bwsamplegrid small{color:var(--dim)}.bwseg button{min-height:44px}';
 
   async function show(o) {
     o = o || {};
     if (o.key) keyOpen = true;
+    redeemId = o.key ? P.locked()?.id : null;
+    const currentVisit = ++visit;
     lastFocus = document.activeElement; box.hidden = false;
-    box.innerHTML = '<div class="bwbox"><h2 id="bwHead" tabindex="-1">Puzzle bank</h2><p class="bwnote">Loading…</p></div>';
-    try { await CG.bank.ready(); } catch (e) { box.innerHTML = '<div class="bwbox"><button id="bwClose" title="Close (Esc)">×</button><h2 id="bwHead" tabindex="-1">Puzzle bank</h2><p class="bwnote">The puzzle list could not be loaded. Try again in a moment.</p></div>'; $('#bwClose').onclick = hide; $('#bwHead').focus(); return; }
+    box.innerHTML = '<div class="bwbox"><button id="bwClose" aria-label="Close puzzle bank">×</button><h2 id="bwLoading" tabindex="-1">Puzzle bank</h2><p class="bwnote" role="status">Loading puzzles…</p></div>';
+    box.setAttribute('aria-labelledby', 'bwLoading'); $('#bwClose').onclick = hide; $('#bwLoading').focus();
+    try { await CG.bank.ready(); } catch (e) {
+      if (currentVisit !== visit) return;
+      box.querySelector('.bwnote').textContent = 'The puzzle list could not be loaded. Close it and try again.';
+      return;
+    }
+    if (currentVisit !== visit) return;
     const open = CG.bank.tiers().filter((t) => !t.locked).map((t) => t.tier);
     if (!open.includes(tier)) tier = open[0] || 1;
-    await draw();
+    await draw(!!o.samples);
+    if (currentVisit !== visit) return;
     const f = (keyOpen && o.key && $('#bwKey')) || $('#bwHead'); if (f) f.focus();
     if (CG.track) CG.track('browse_open', { id: CG.bank.locked() ? 'free' : 'all' });
   }
-  function hide() { box.hidden = true; box.innerHTML = ''; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) try { lastFocus.focus(); } catch (e) { /* gone */ } }
+  function hide() { visit++; box.hidden = true; box.innerHTML = ''; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) try { lastFocus.focus(); } catch (e) { /* gone */ } }
 
-  async function draw() {
+  async function draw(samplesOpen = !!box.querySelector('.bwsamples[open]')) {
     const my = ++seq, T = CG.bank.tiers(), open = T.filter((t) => !t.locked), shut = T.filter((t) => t.locked), all = T.reduce((a, t) => a + t.n, 0);
     // the titles of an open tier live in its chunk: load it first (once; from memory after that)
     try { await CG.bank.loadChunk(tier); } catch (e) { note = 'Tier ' + tier + ' could not be loaded. Try again in a moment.'; }
@@ -55,6 +65,11 @@
     const samples = shut.filter((t) => CG.bank.teaser(t.tier)).length;
     let h = `<div class="bwbox"><button id="bwClose" title="Close (Esc)">×</button>`
       + `<h2 id="bwHead" tabindex="-1">Puzzle bank <span>${num(all)} puzzles · ${done} solved</span></h2>`
+      + (shut.length ? '<button id="bwUnlockLink">View unlock options · $15 once</button>' : '')
+      + (samples ? `<details class="bwsamples"${samplesOpen ? ' open' : ''}><summary class="bwsummary">${samples} free hard puzzles</summary><div class="bwsamplegrid">` + shut.map((t) => {
+        const id = CG.bank.teaser(t.tier);
+        return id ? `<button data-teaser="${t.tier}"><small>Tier ${t.tier} · ${MODE[id[0]]}${solved.has(id) ? ' · Solved' : ''}</small>${esc(CG.bank.title(id) || id)}</button>` : '';
+      }).join('') + '</div></details>' : '')
       + `<h3>${span(open)} · ${num(nOpen)} ${shut.length ? 'free ' : ''}puzzles</h3>`
       + `<div class="bwfilters"><div class="bwseg" role="group" aria-label="Tier">${open.map((t) => `<button data-tier="${t.tier}" aria-pressed="${t.tier === tier}">Tier ${t.tier}</button>`).join('')}</div>`
       + `<div class="bwseg" role="group" aria-label="Mode">${[['', 'All'], ['P', 'Predict'], ['F', 'Fix'], ['B', 'Build']].map(([m, w]) => `<button data-mode="${m}" aria-pressed="${m === mode}">${w}</button>`).join('')}</div></div>`
@@ -65,7 +80,7 @@
     if (shut.length) {
       const itch = P.isItch && P.isItch(), cohort = P.cohortHtml ? P.cohortHtml() : '';
       h += `<h3>${span(shut)} · ${num(nShut - samples)} locked${samples ? ' · ' + samples + ' free samples' : ''}</h3><div class="bwtiers">`
-        + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em>${CG.bank.teaser(t.tier) ? `<button data-teaser="${t.tier}" aria-label="Try one free from tier ${t.tier}">Try one free</button>` : ''}</div>`).join('') + `</div>`;
+        + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em></div>`).join('') + `</div>`;
       if (itch) {
         const dest = P.canonicalSite(), host = P.siteLabel(dest);
         h += `<div class="bwunlock"><p>${span(shut)} take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. Unlocking and redeeming license keys happen on <b>${esc(host)}</b> (itch.io shares browser storage across games, so keys are never stored inside this frame).</p>`
@@ -79,12 +94,14 @@
     }
     h += '</div>';
     box.innerHTML = h; note = '';
+    box.setAttribute('aria-labelledby', 'bwHead');
     $('#bwClose').onclick = hide;
     box.querySelectorAll('[data-tier]').forEach((b) => { b.onclick = () => { tier = +b.dataset.tier; draw().then(() => focusOn('[data-tier="' + tier + '"]')); }; });
     box.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; draw().then(() => focusOn('[data-mode="' + mode + '"]')); }; });
-    box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { const id = b.dataset.id; hide(); P.openBank(id).catch((e) => api.say(String(e.message))); }; });
+    box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { const id = b.dataset.id; hide(); P.openBank(id).catch(P.bankError); }; });
     box.querySelectorAll('[data-teaser]').forEach((b) => { b.onclick = () => { hide(); CG.openTeaser(+b.dataset.teaser); }; });
     const buy = $('#bwBuy'); if (buy) buy.onclick = () => P.buy(shut[0].tier, $('#bwMsg'));
+    const unlockLink = $('#bwUnlockLink'); if (unlockLink) unlockLink.onclick = () => { const target = buy || $('#bwItch'); target.focus(); target.scrollIntoView({ block: 'center' }); };
     const bi = $('#bwItch'); if (bi) bi.onclick = () => { if (CG.track) CG.track('unlock_click', { id: 't' + shut[0].tier }); };
     const kt = $('#bwKeyToggle'); if (kt) kt.onclick = () => { keyOpen = !keyOpen; $('#bwKeyRow').hidden = !keyOpen; kt.setAttribute('aria-expanded', String(keyOpen)); if (keyOpen) $('#bwKey').focus(); };
     const ks = $('#bwKeySave'); if (ks) { ks.onclick = saveKey; $('#bwKey').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') saveKey(); }; }
@@ -99,7 +116,12 @@
     if (CG.track) CG.track('unlock_key_saved');
     if (!CG.bank.canUnlock()) { msg.innerHTML = '<span class="ok">Key saved in this browser.</span> Tiers 3–10 open here as soon as unlocking goes live; you will not need to enter it again.'; return; }
     msg.textContent = 'Checking the key…';
-    CG.bank.upgrade().then(() => { note = 'Unlocked: every tier is open.'; tier = 3; draw(); }, () => { if (!box.hidden && $('#bwMsg')) $('#bwMsg').innerHTML = '<span class="bad">That key was not accepted.</span> Check it against your receipt, or try again later.'; });
+    const currentVisit = visit;
+    CG.bank.upgrade().then(() => {
+      if (currentVisit !== visit) return;
+      if (redeemId && P.locked()?.id === redeemId) { hide(); P.openBank(redeemId).catch(P.bankError); return; }
+      note = 'Unlocked: every tier is open.'; tier = 3; draw().then(() => focusOn('#bwHead'));
+    }, () => { if (currentVisit === visit && $('#bwMsg')) $('#bwMsg').innerHTML = '<span class="bad">That key was not accepted.</span> Check it against your receipt, or try again later.'; });
   }
   // Esc closes; Tab stays inside the panel (caught first, on the window, so it holds wherever the focus is while it is open).
   // Other keys reach what has the focus inside the panel (Enter in the key field), and never the editor behind it.
@@ -108,7 +130,7 @@
     if (!box.contains(e.target) || e.key === 'Escape' || e.key === 'Tab') e.stopPropagation();
     if (e.key === 'Escape') { hide(); return; }
     if (e.key === 'Tab') {
-      const f = [...box.querySelectorAll('button, input, a[href], [tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
+      const f = [...box.querySelectorAll('button, input, summary, a[href], [tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null && x.getClientRects().length);
       if (!f.length) return;
       if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
     }

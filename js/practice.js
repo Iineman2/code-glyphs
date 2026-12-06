@@ -234,6 +234,84 @@
 
   // ---------------------------------------------------------------- the puzzle card
   const $ = (s) => document.querySelector(s), api = CG.api, st = api.st;
+  // The editor keeps its live controls and selection. Put them back in their original
+  // positions when a lesson, example or shared shape takes over.
+  const root = document.documentElement, places = [], boardPlaces = [];
+  const compact = window.matchMedia('(max-width: 900px)');
+  function move(el, parent, before = null, saved = places) {
+    const place = document.createComment('');
+    el.before(place); saved.push([el, place]); parent.insertBefore(el, before);
+  }
+  function restore(saved) {
+    for (const [el, place] of saved.splice(0).reverse()) place.replaceWith(el);
+  }
+  function syncInlineBoard(wasInline = boardPlaces.length > 0) {
+    restore(boardPlaces);
+    const slot = $('#inlineBoard');
+    const showInline = !!slot && compact.matches && root.dataset.puzzle === 'read';
+    if (showInline) {
+      move($('#boardTools'), slot, null, boardPlaces);
+      move($('#stage'), slot, null, boardPlaces);
+    }
+    if (wasInline !== showInline && st.scene) api.fit();
+  }
+  function renderCard(card, html) {
+    const wasInline = boardPlaces.length > 0;
+    restore(boardPlaces);
+    card.innerHTML = html;
+    syncInlineBoard(wasInline);
+  }
+  compact.addEventListener?.('change', () => syncInlineBoard());
+  function puzzleMode(kind, movesOnly) {
+    if (CG.embed) return;
+    CG.puzzleMotion?.();
+    if (kind && kind !== 'locked') CG.puzzleView.fade?.();
+    restore(boardPlaces);
+    if (kind && !places.length) {
+      let css = $('#puzzleStyle');
+      if (!css) {
+        css = document.createElement('link');
+        css.id = 'puzzleStyle'; css.rel = 'stylesheet'; css.href = 'puzzle.css'; document.head.appendChild(css);
+      }
+      css.onload = () => { if (root.dataset.puzzle && st.scene) api.fit(); };
+      const bar = $('#puzzleBar'), board = $('#boardTools');
+      for (const s of ['.brand', '#homeBtn', '#browseBtn']) move($(s), bar);
+      for (const s of ['#fit', '#undo']) move($(s), board);
+      move($('#practiceCard'), $('main'), $('#puzzleWorkspace'));
+      move($('#palette'), $('#puzzleWorkspace'), $('#backToTask'));
+      move($('header'), document.body, $('#legal'));
+      $('#browseBtn').textContent = 'All puzzles';
+      bar.hidden = board.hidden = $('#backToTask').hidden = false;
+    }
+    if (kind) {
+      root.dataset.puzzle = kind;
+      const guide = $('#boardGuide');
+      guide.hidden = kind === 'locked' || kind === 'read';
+      guide.textContent = movesOnly ? 'Drag a stroke to a gap to move it into place.'
+        : kind === 'fix' ? 'Select a piece to change it, or drag a stroke to a gap.'
+        : 'Choose a stroke to start. Select a dashed socket to fill it with a value.';
+      window.scrollTo(0, 0);
+    } else if (places.length) {
+      delete root.dataset.puzzle;
+      restore(places);
+      $('#browseBtn').textContent = 'Puzzles (1,080)';
+      $('#puzzleBar').hidden = $('#boardTools').hidden = $('#backToTask').hidden = true;
+      $('#boardGuide').hidden = true;
+      if (st.scene) api.fit();
+    }
+  }
+  function jump(el) {
+    if (!el) return;
+    el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'start' });
+  }
+  $('#boardPieces').onclick = () => jump($('#palette button'));
+  $('#backToTask').onclick = () => jump($('#practiceCard h1'));
+  $('#practiceCard').addEventListener('click', (e) => {
+    if (e.target.closest('[data-edit-shape]')) jump($('#boardTools h2'));
+  });
+  const editButton = (kind) => CG.embed ? '' : '<button class="primary editShape" data-edit-shape>' + (kind === 'build' ? 'Build shape' : 'Edit shape') + ' ↓</button>';
+  const inlineBoard = CG.embed ? '' : '<div id="inlineBoard"></div>';
+  CG.puzzleView = { mode: puzzleMode, editButton, inlineBoard, renderCard };
   let cur = -1, answered = false, failed = null;   // failed: the case the last check went wrong on
   const KEY = 'codeglyphs.practice.v1';
   let done = {};
@@ -254,10 +332,11 @@
   function open(i, fresh) {
     cur = i; answered = false;
     const card = $('#practiceCard'), code = $('#codeCard');
-    if (i < 0 || !EX[i]) { card.hidden = true; code.classList.remove('shut', 'locked'); api.runLock = null; fillSelect(); return; }
+    if (i < 0 || !EX[i]) { puzzleMode(null); card.hidden = true; code.classList.remove('shut', 'locked'); api.runLock = null; fillSelect(); return; }
     const ex = EX[i];
     if (CG.home) CG.home.hide();
     if (CG.lessons && CG.lessons.close) CG.lessons.close();   // a lesson in mid-demonstration must not go on acting on this puzzle
+    puzzleMode(ex.kind);
     const inputs = {}; inputs[ex.fn] = (ex.kind === 'read' ? ex.args : ex.inputs || ex.cases[0]).slice();
     // an unfinished attempt comes back as it was left; a reading puzzle always shows its own shape
     const ctx = ex.kind === 'read' ? null : 'p:' + ex.id;
@@ -276,19 +355,23 @@
     $('#examples').value = '';
     if (CG.track) CG.track('puzzle_open', { id: ex.id });
     draw(); fillSelect();
+    if (!CG.embed) card.querySelector('h1').focus({ preventScroll: true });
     if (stale) api.say('Your saved attempt no longer fits this puzzle, so it starts fresh.');
   }
   function draw(result) {
     const ex = EX[cur], card = $('#practiceCard'); card.hidden = false;
-    const kind = { read: 'Read', build: 'Build', fix: 'Fix' }[ex.kind], par = (CG.PAR || {})[ex.id];
-    let h = `<div class="cardhead">Puzzle <span class="hint">${cur + 1} of ${EX.length} · ${esc(ex.stage)}</span></div>`
-      + `<div class="ptitle"><span class="pk ${ex.kind}">${kind}</span> ${esc(ex.title)}${done[ex.id] ? ' <span class="stars">' + stars(done[ex.id]) + '</span>' : ''}</div>`
-      + `<p class="teach">${esc(ex.teach)}</p><p class="task">${esc(ex.kind === 'read' ? ex.q : ex.task)}</p>`;
-    if (ex.kind === 'read') h += `<div class="prow"><input type="text" id="pAnswer" placeholder="your answer" spellcheck="false"><button id="pCheck" class="primary">Check</button></div>`;
-    else h += `<div class="prow"><button id="pCheck" class="primary">Check my shape</button><button id="pHint">Hint</button><button id="pReset">Start over</button></div>`
-      + (par ? `<div class="parline">Three stars: solve it, use at most ${par.p} pieces, take at most ${par.s} steps.</div>` : '');
-    h += `<div id="pResult">${result || ''}</div><div class="prow nav"><button id="pPrev"${cur ? '' : ' disabled'}>‹ Previous</button><button id="pNext"${cur < EX.length - 1 ? '' : ' disabled'}>Next ›</button></div>`;
-    card.innerHTML = h;
+    const kind = { read: 'Predict', build: 'Build', fix: 'Fix' }[ex.kind], par = (CG.PAR || {})[ex.id];
+    let h = `<div class="cardhead"><span class="pk ${ex.kind}">${kind}</span> <span class="hint">${esc(ex.stage)} · ${cur + 1} of ${EX.length}</span></div>`
+      + `<h1 class="ptitle" tabindex="-1">${esc(ex.title)}${done[ex.id] ? ' <span class="stars">' + stars(done[ex.id]) + '</span>' : ''}</h1>`
+      + `<p class="task">${esc(ex.kind === 'read' ? ex.q : ex.task)}</p>`;
+    if (ex.kind === 'read') h += inlineBoard + `<div class="prow"><input type="text" id="pAnswer" aria-label="Your prediction" placeholder="Your prediction" spellcheck="false"><button id="pCheck" class="primary">Check answer</button></div>`;
+    else h += `<div class="prow">${editButton(ex.kind)}<button id="pCheck">Check my shape</button></div>`;
+    h += `<div id="pResult" role="status" tabindex="-1">${result || ''}</div><details class="caseDetails"><summary>Help</summary><p class="teach">${esc(ex.teach)}</p>`
+      + (par ? `<p class="parline">Three stars: solve it with at most ${par.p} pieces and ${par.s} steps.</p>` : '') + '</details>';
+    if (ex.kind !== 'read') h += '<div class="prow secondary"><button id="pHint">Hint</button><button id="pReset">Start over</button></div>';
+    h += `<div class="prow nav"><button id="pPrev"${cur ? '' : ' disabled'}>‹ Previous</button><button id="pNext"${cur < EX.length - 1 ? '' : ' disabled'}>Next ›</button></div>`;
+    renderCard(card, h);
+    if (result && !CG.embed) $('#pResult').focus({ preventScroll: true });
     $('#pPrev').onclick = () => open(cur - 1); $('#pNext').onclick = () => open(cur + 1);
     $('#pCheck').onclick = ex.kind === 'read' ? checkRead : checkBuild;
     if (ex.kind === 'read') { const a = $('#pAnswer'); a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') checkRead(); }; }

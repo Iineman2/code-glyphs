@@ -1,0 +1,162 @@
+/* Standalone puzzle pages. The free editor and embedded labs keep their own layout. */
+html[data-puzzle] {
+  --content: 1480px;
+  --display: Georgia, "Times New Roman", serif;
+}
+html[data-puzzle] body {
+  height: auto; min-height: 100%; overflow: visible;
+  color: var(--play-text);
+  background: var(--play-bg);
+  background-image: linear-gradient(90deg,#222d39 1px,transparent 1px), linear-gradient(#222d39 1px,transparent 1px);
+  background-size: 27px 27px;
+}
+[data-puzzle] #puzzleBar {
+  display: flex; align-items: center; gap: 6px; min-height: 66px;
+  padding: 8px max(22px, calc((100% - var(--content)) / 2));
+  background: var(--play-bg); border-bottom: 1px solid var(--play-rule);
+}
+[data-puzzle] #puzzleBar .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; font: 700 clamp(20px,2.1vw,30px)/1.1 var(--display); }
+[data-puzzle] #puzzleBar .brand::before {
+  content: ""; width: 19px; height: 19px; margin-left: 4px;
+  transform: rotate(45deg); border: 2px solid var(--ctl); border-radius: 3px;
+  background: radial-gradient(circle, var(--play-action) 0 3px, transparent 3.5px);
+}
+[data-puzzle] #puzzleBar .brand span { display: none; }
+[data-puzzle] #puzzleBar button { min-height: 44px; border-color: transparent; background: transparent; color: var(--play-muted); }
+[data-puzzle] #puzzleBar #browseBtn { color: var(--play-text); border-color: var(--play-border); }
+[data-puzzle] main {
+  display: grid; flex: none; align-items: start; grid-template-columns: minmax(305px,1fr) minmax(0,1.8fr);
+  width: min(100%,var(--content)); margin: 0 auto 24px;
+}
+[data-puzzle] #practiceCard {
+  min-width: 0; width: 100%; margin: 0; padding: clamp(23px,3.3vw,52px);
+  border: 0; border-radius: 0; background: transparent; overflow-wrap: anywhere;
+}
+[data-puzzle] #practiceCard .cardhead {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 9px; margin: 0 0 20px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--play-rule); color: var(--play-text); letter-spacing: 0; text-transform: none;
+}
+[data-puzzle] .cardhead .pk {
+  background: none; color: var(--play-text); font: 700 16px/1.2 var(--display); padding: 0; margin: 0;
+  letter-spacing: 0; text-transform: none;
+}
+[data-puzzle] .cardhead .hint { margin: 0; font-size: 13px; color: var(--play-muted); opacity: 1; }
+[data-puzzle] #practiceCard .ptitle {
+  margin: 0 0 16px; font: 700 clamp(32px,4vw,61px)/.99 var(--display);
+  color: var(--play-text); letter-spacing: -.046em; text-wrap: balance;
+}
+[data-puzzle] #practiceCard .stars { color: var(--eff); font-size: 14px; letter-spacing: 2px; }
+[data-puzzle] #practiceCard .task { margin: 0 0 20px; font: 400 clamp(17px,1.5vw,21px)/1.4 var(--display); }
+[data-puzzle] .answerLabel { display: block; color: var(--play-muted); margin-bottom: 8px; font-size: 13px; font-weight: 650; }
+[data-puzzle] #practiceCard .prow { gap: 8px; }
+[data-puzzle] #practiceCard .options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+[data-puzzle] #practiceCard button, [data-puzzle] #practiceCard a.btn, [data-puzzle] #practiceCard input {
+  min-height: 44px; max-width: 100%; padding: 9px 12px; font-size: 14px; line-height: 1.35;
+  background: var(--play-control); color: var(--play-text); border-color: var(--play-border); border-radius: 7px;
+}
+[data-puzzle] #practiceCard .options button { font: 600 18px/1.25 Consolas, ui-monospace, monospace; }
+[data-puzzle] #practiceCard button:not(:disabled):hover, [data-puzzle] #practiceCard a.btn:hover { background: #2a3b4a; }
+[data-puzzle] #practiceCard input { font-size: 16px; background: var(--play-bg); }
+[data-puzzle] #practiceCard input::placeholder { color: var(--play-muted); }
+[data-puzzle] #practiceCard .primary, [data-puzzle] #practiceCard .primary:hover { background: var(--play-action); color: var(--play-action-text); border-color: transparent; font-weight: 700; }
+[data-puzzle] #practiceCard .secondary button, [data-puzzle] #practiceCard .nav button { background: transparent; border-color: transparent; padding-inline: 4px; }
+[data-puzzle] #practiceCard .secondary button + button { margin-left: 9px; }
+[data-puzzle] #practiceCard .nav { margin-top: 13px; border-top: 1px solid var(--play-rule); padding-top: 4px; }
+[data-puzzle] #practiceCard .nav button:disabled { visibility: hidden; }
+[data-puzzle] .caseDetails { border-block: 1px solid var(--play-rule); margin: 5px 0 10px; }
+[data-puzzle] .caseDetails summary { padding: 12px 0; cursor: pointer; font-weight: 650; }
+[data-puzzle] .caseDetails .xcase { margin-block: 7px; color: var(--play-text); }
+[data-puzzle] .caseDetails code { color: var(--play-text); }
+[data-puzzle] .caseDetails :is(.xhead,.xmore), [data-puzzle] #practiceCard :is(.parline,.teach,.dimstars) { color: var(--play-muted); }
+[data-puzzle] #practiceCard :is(.parline,.teach,.dimstars) { font-size: 13px; line-height: 1.5; margin: 8px 0; }
+[data-puzzle] #zResult:empty, [data-puzzle] #pResult:empty, [data-puzzle] #lkMsg:empty { display: none; }
+[data-puzzle] #practiceCard :is(#zResult,#pResult,#lkMsg):not(:empty) {
+  margin: 12px 0; padding: 11px 13px; background: var(--play-control); border-radius: 7px; line-height: 1.55;
+}
+[data-puzzle] #practiceCard .ok { color: #9ae6ce; }
+[data-puzzle] #practiceCard .bad { color: #ffb4b1; }
+[data-puzzle] #practiceCard .hintline { color: #ffd19a; }
+[data-puzzle] #practiceCard a:not(.btn) { color: var(--play-action); }
+[data-puzzle] #zMore { margin-top: 6px; }
+[data-puzzle] #puzzleWorkspace {
+  display: grid; grid-template-columns: minmax(0,1fr) 154px; align-items: start;
+  min-width: 0;
+}
+[data-puzzle] #boardTools {
+  position: relative; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 4px;
+  grid-column: 1/-1; padding: 6px 12px;
+}
+[data-puzzle] #boardTools h2 { position: absolute; left: 0; top: 0; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; margin: 0; }
+[data-puzzle] #boardTools button { border: 0; background: var(--play-bg); min-height: 44px; min-width: 44px; padding: 6px; }
+[data-puzzle] #boardTools #zoomIn, [data-puzzle] #boardTools #zoomOut { font: 18px/1 monospace; }
+[data-puzzle] #boardTools #boardPieces { display: none; }
+[data-puzzle] #boardGuide { grid-column: 1/-1; margin: 0; padding: 7px 14px; font-size: 13px; color: var(--play-muted); }
+[data-puzzle] #stage { grid-column: 1; order: 0; }
+[data-puzzle] #canvas { order: 0; height: clamp(365px,63vh,670px); flex: none; background: transparent; }
+[data-puzzle] #inspector { order: 1; border-block: 1px solid var(--play-rule); padding: 8px 10px; }
+[data-puzzle] #lexicon { order: 2; height: 65px; padding: 4px 10px; }
+[data-puzzle] .lex { height: 54px; }
+[data-puzzle] #palette { order: 0; grid-column: 2; border: 0; border-left: 1px solid var(--play-rule); padding: 0 8px 10px; min-width: 0; max-height: 650px; }
+[data-puzzle] #palette .grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+[data-puzzle] #palette .tool { min-height: 44px; }
+[data-puzzle] #quickRun { display: none; }
+[data-puzzle] #backToTask { grid-column: 1/-1; justify-self: end; margin: 6px 12px; min-height: 44px; }
+[data-puzzle] #side { order: 0; grid-column: 1/-1; padding: 0 12px 12px; border: 0; min-width: 0; overflow: visible; }
+[data-puzzle] #side .card { background: var(--play-panel); border-color: var(--play-rule); }
+[data-puzzle] #side .runrow { flex-wrap: wrap; }
+[data-puzzle] header {
+  width: min(calc(100% - 48px),var(--content)); margin: auto auto 18px; height: auto; padding: 12px;
+  border: 1px solid var(--play-rule); border-radius: 10px; flex-wrap: wrap; gap: 8px; background: var(--play-panel);
+}
+[data-puzzle] header .grow { display: none; }
+[data-puzzle] :focus-visible { outline: 2px solid var(--play-action); outline-offset: 2px; }
+[data-puzzle] :is(#practiceCard h1,#boardTools h2):focus { outline: none; }
+[data-puzzle="read"] #puzzleWorkspace { grid-template-columns: minmax(0,1fr); }
+[data-puzzle="read"] #palette, [data-puzzle="read"] #inspector, [data-puzzle="read"] #undo { display: none; }
+[data-puzzle="read"] #codeCard.locked,
+[data-puzzle="read"]:has(#practiceCard :is(#zResult,#pResult):empty) #runCard { display: none; }
+[data-puzzle="read"] #lexicon:has(> .lex.on:first-child + .lex.add:last-child), [data-puzzle="read"] .lex.add { display: none; }
+[data-puzzle="locked"] #puzzleWorkspace, [data-puzzle="locked"] header { display: none; }
+[data-puzzle="locked"] main { display: block; width: min(calc(100% - 32px),620px); margin: 26px auto; }
+[data-puzzle="locked"] #practiceCard { border-radius: 12px; }
+[data-puzzle="locked"] #lkFree { margin-top: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-puzzle] #practiceCard :is(.cardhead .hint,.task,.teach,.parline), [data-puzzle] #boardGuide {
+    transition: opacity 180ms ease;
+  }
+  [data-puzzle].puzzle-moving #practiceCard :is(.cardhead .hint,.teach,.parline),
+  [data-puzzle].puzzle-moving #boardGuide { opacity: 0; }
+  [data-puzzle].puzzle-moving #practiceCard .task { opacity: .68; }
+  [data-puzzle].puzzle-moving #practiceCard:has(:is(button,input,summary,a):focus-visible) :is(.cardhead .hint,.task,.teach,.parline) {
+    opacity: 1;
+  }
+}
+@media (min-width: 901px) and (min-height: 720px) {
+  [data-puzzle] #practiceCard { position: sticky; top: 0; min-height: calc(100svh - 66px); }
+  [data-puzzle="locked"] #practiceCard { min-height: auto; }
+  [data-puzzle="read"] #backToTask { display: none; }
+}
+@media (max-width: 900px) {
+  html[data-puzzle] body { background-size: 22px 22px; }
+  [data-puzzle] #puzzleBar { min-height: 54px; padding: 4px 12px; }
+  [data-puzzle] main { display: flex; width: min(100%,720px); gap: 0; margin: 0 auto 16px; }
+  [data-puzzle] #practiceCard { padding: 16px 20px 8px; }
+  [data-puzzle] #practiceCard .cardhead { margin-bottom: 12px; padding-bottom: 7px; }
+  [data-puzzle] #practiceCard .ptitle { font-size: clamp(30px,8.1vw,44px); margin-bottom: 9px; }
+  [data-puzzle] #practiceCard .task { margin-bottom: 12px; line-height: 1.35; }
+  [data-puzzle] #practiceCard .nav { margin-top: 8px; }
+  [data-puzzle] #inlineBoard:not(:empty) { margin: 0 -8px 10px; }
+  [data-puzzle] #inlineBoard #canvas { height: clamp(165px,28svh,300px); }
+  [data-puzzle="read"] #backToTask { display: none; }
+  [data-puzzle] #puzzleWorkspace { width: 100%; display: flex; flex-direction: column; align-items: stretch; }
+  [data-puzzle] #boardTools { padding: 3px 6px; gap: 1px; }
+  [data-puzzle]:not([data-puzzle="read"]) #boardTools #boardPieces { display: inline-block; }
+  [data-puzzle] #canvas { height: clamp(290px,49svh,460px); }
+  [data-puzzle="read"] #canvas { height: clamp(265px,39svh,375px); }
+  [data-puzzle] #palette { border: 0; border-top: 1px solid var(--play-rule); max-height: none; }
+  [data-puzzle] #palette .grid { grid-template-columns: repeat(auto-fill,minmax(52px,1fr)); }
+  [data-puzzle] #backToTask { align-self: end; }
+  [data-puzzle] header { width: min(calc(100% - 24px),680px); }
+  [data-puzzle="locked"] main { width: calc(100% - 24px); margin: 12px auto; background: transparent; }
+  [data-puzzle="locked"] #puzzleWorkspace { display: none; }
+}

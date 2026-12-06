@@ -21,6 +21,8 @@
 <script>window.CG_SITE = {"siteUrl":"https://iineman2.github.io/code-glyphs/","feedback":"https://github.com/Iineman2/code-glyphs/issues/new","counter":"codeglyphs","sampler":true,"unlockUrl":"https://dodo.pe/code-glyphs-full-puzzle-bank","paidBase":"https://codeglyphs-paid.pricepilot402-arya.workers.dev/"};</script>
 </head>
 <body>
+<nav id="puzzleBar" aria-label="Puzzle navigation" hidden></nav>
+<div id="puzzleLoading"><span role="status">Opening puzzle…</span><button id="cancelPuzzle">Back to Home</button></div>
 <header>
   <div class="brand">Code Glyphs <span>living shapes</span></div>
   <button id="homeBtn" title="Lessons, puzzles and your stars">Home</button>
@@ -44,6 +46,9 @@
   <a id="embedMake" href="./?make=1" target="_blank" rel="noopener noreferrer" title="Make a lab like this one for your own page">Embed a lab</a>
 </header>
 <main>
+  <div id="puzzleWorkspace">
+    <div id="boardTools" hidden><h2 tabindex="-1">Shape board</h2><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="boardPieces">Pieces</button></div>
+    <p id="boardGuide" hidden></p>
   <aside id="palette">
     <h3>Strokes</h3>
     <div id="strokes" class="grid"></div>
@@ -72,6 +77,7 @@
     <div id="coach" hidden></div>
     <div id="lexicon"></div>
   </section>
+  <button id="backToTask" hidden>Back to puzzle task ↑</button>
   <aside id="side">
     <div class="card" id="practiceCard" hidden></div>
     <div class="card" id="runCard">
@@ -95,6 +101,7 @@
       <div id="legendBody"></div>
     </div>
   </aside>
+  </div>
 </main>
 <footer id="legal"><a href="pricing.html">Pricing ($15)</a> · <a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="refund.html">14-Day Refunds</a> · <a href="mailto:aryasingh080202@gmail.com">Contact</a></footer>
 <div id="hand" hidden></div>

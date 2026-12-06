@@ -28,8 +28,9 @@
     let hero = '';
     try { hero = CG.miniSVG(CG.parse(HERO).functions[0], 150); } catch (e) { hero = ''; }
     let h = `<div class="hbox"><button id="hClose" title="Close">×</button>` + (typeof note === 'string' && note ? `<p class="hnote">${esc(note)}</p>` : '')
-      + `<div class="hhero"><div>${hero}</div><div><h1>Code Glyphs</h1><p class="htag">Programs you can see. Build them by placing shapes, run them, and watch where they go.</p>`
-      + `<div class="hbtns"><button id="hStart" class="primary">${resume === 0 && !page && !lessonsDone ? 'Start with lesson 1' : resume < 0 ? 'Go to the puzzles' : 'Continue: lesson ' + (resume + 1)}</button><button id="hFree">Build freely</button><button id="hBank">Puzzles (1,080)</button></div></div></div>`
+      + `<div class="hhero"><div><h1>Code Glyphs</h1><p class="htag">Read, fix, and build programs drawn as shapes.</p>`
+      + `<div class="hbtns"><button id="hPlay" class="primary">Play a puzzle</button><button id="hStart">${resume === 0 && !page && !lessonsDone ? 'Start with lesson 1' : resume < 0 ? 'Review lessons' : 'Continue: lesson ' + (resume + 1)}</button></div>`
+      + `<div class="hbtns hsecondary">${SITE.sampler ? '<button id="hHard">Try a hard puzzle</button>' : ''}<button id="hBank">Puzzles (1,080)</button><button id="hFree">Open editor</button></div></div><div class="hart" aria-hidden="true">${hero}</div></div>`
       + `<h2>Lessons <span>${lessonsDone} of ${L.length} done</span></h2><div class="hgrid">`
       + L.map((l, i) => `<button class="htile${lp.done[l.id] ? ' done' : ''}" data-l="${i}"><b>${i + 1}</b><span>${esc(l.title)}</span><i>${lp.done[l.id] ? '✓' : ''}</i></button>`).join('') + `</div>`
       + `<h2>Puzzles <span>${starCount} of ${starMax} stars</span></h2>`;
@@ -39,15 +40,12 @@
       const s = pp[x.id] || 0, max = x.kind === 'read' ? 1 : 3;
       h += `<button class="htile${s ? ' done' : ''}" data-p="${i}"><b>${i + 1}</b><span>${esc(x.title)}</span><i><em>${'★'.repeat(s)}</em>${'★'.repeat(max - s)}</i></button>`;
     });
-    h += '</div><p class="hfoot">Stars: one for solving a puzzle, one for using no more pieces than par, one for taking no more steps than par. Your progress is kept in this browser.</p>'
-      + (SITE.feedback ? '<p class="hfoot">Something confusing or broken? <a href="' + esc(SITE.feedback) + '" target="_blank" rel="noopener">Tell me what happened</a>.' + (SITE.counting ? ' This page counts which lessons and puzzles are opened and finished. It does not know who you are. Open it with #toggle-goatcounter to stop that on this site in this browser; frames of it on other sites follow your browser\'s Do Not Track or Global Privacy Control setting.' : '') + '</p>' : '') + '</div>';
+    h += '</div>' + (SITE.feedback ? '<p class="hfoot"><a href="' + esc(SITE.feedback) + '" target="_blank" rel="noopener">Report a problem</a></p>' : '') + '</div>';
     const el = $('#home'); el.innerHTML = h; el.hidden = false;
-    if (SITE.sampler) {
-      el.querySelector('.hbtns').insertAdjacentHTML('afterend', '<p><button id="hHard">Try a hard one</button> <small>8 free hard puzzles · Full bank $15 once</small></p>');
-      $('#hHard').onclick = () => CG.openTeaser(3);
-    }
+    if (SITE.sampler) $('#hHard').onclick = () => CG.openTeaser(3);
     $('#hClose').onclick = hide;
-    $('#hStart').onclick = () => { if (resume < 0) CG.practice.open(Math.max(0, EX.findIndex((x) => !pp[x.id]))); else CG.lessons.open(resume, page); };
+    $('#hPlay').onclick = () => CG.practice.open(Math.max(0, EX.findIndex((x) => !pp[x.id])));
+    $('#hStart').onclick = () => CG.lessons.open(Math.max(0, resume), page);
     $('#hFree').onclick = () => { hide(); const s = $('#examples'); const nums = [...s.options].map((x) => x.value).filter((v) => /^\d+$/.test(v)); s.value = s.querySelector('option[value="last"]') ? 'last' : nums[nums.length - 1]; s.dispatchEvent(new Event('change')); };   // your last build if there is one, otherwise a blank shape
     $('#hBank').onclick = () => { if (CG.openBrowse) CG.openBrowse(); };
     el.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => CG.lessons.open(+b.dataset.l); });
