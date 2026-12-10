@@ -250,6 +250,8 @@
     const slot = $('#inlineBoard');
     const showInline = !!slot && compact.matches && root.dataset.puzzle === 'read';
     if (showInline) {
+      const example = $('#practiceCard .workEx');
+      if (example) move(example, slot, null, boardPlaces);
       move($('#boardTools'), slot, null, boardPlaces);
       move($('#stage'), slot, null, boardPlaces);
     }
@@ -285,6 +287,7 @@
     }
     if (kind) {
       root.dataset.puzzle = kind;
+      CG.predict?.syncBoard();
       const guide = $('#boardGuide');
       guide.hidden = kind === 'locked' || kind === 'read';
       guide.textContent = movesOnly ? 'Drag a stroke to a gap to move it into place.'
@@ -293,6 +296,7 @@
       window.scrollTo(0, 0);
     } else if (places.length) {
       delete root.dataset.puzzle;
+      CG.predict?.syncBoard();
       restore(places);
       $('#browseBtn').textContent = 'Puzzles (1,080)';
       $('#puzzleBar').hidden = $('#boardTools').hidden = $('#backToTask').hidden = true;
@@ -311,8 +315,12 @@
   });
   const editButton = (kind) => CG.embed ? '' : '<button class="primary editShape" data-edit-shape>' + (kind === 'build' ? 'Build shape' : 'Edit shape') + ' ↓</button>';
   const inlineBoard = CG.embed ? '' : '<div id="inlineBoard"></div>';
-  CG.puzzleView = { mode: puzzleMode, editButton, inlineBoard, renderCard };
-  let cur = -1, answered = false, failed = null;   // failed: the case the last check went wrong on
+  CG.puzzleView = {
+    mode: puzzleMode, editButton, inlineBoard, renderCard,
+    onFade: () => CG.predict?.upgradeCourseRead?.(cur >= 0 && EX[cur].kind === 'read' ? { pr, draw } : null),
+  };
+  let cur = -1, answered = false, failed = null, pr = null;
+  const resetPr = (ex) => { pr = { tried: false, revealed: false, curArgs: ex?.kind === 'read' ? ex.args.slice() : null, freshRound: 0, exOpen: false, exStep: 0, lastTyped: '', lastRes: '' }; };
   const KEY = 'codeglyphs.practice.v1';
   let done = {};
   try { done = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { done = {}; }
@@ -332,13 +340,13 @@
   function open(i, fresh) {
     cur = i; answered = false;
     const card = $('#practiceCard'), code = $('#codeCard');
-    if (i < 0 || !EX[i]) { puzzleMode(null); card.hidden = true; code.classList.remove('shut', 'locked'); api.runLock = null; fillSelect(); return; }
-    const ex = EX[i];
+    if (i < 0 || !EX[i]) { resetPr(null); puzzleMode(null); card.hidden = true; code.classList.remove('shut', 'locked'); api.runLock = null; fillSelect(); return; }
+    const ex = EX[i]; resetPr(ex);
     if (CG.home) CG.home.hide();
-    if (CG.lessons && CG.lessons.close) CG.lessons.close();   // a lesson in mid-demonstration must not go on acting on this puzzle
+    CG.lessons?.close?.();
     puzzleMode(ex.kind);
-    const inputs = {}; inputs[ex.fn] = (ex.kind === 'read' ? ex.args : ex.inputs || ex.cases[0]).slice();
-    // an unfinished attempt comes back as it was left; a reading puzzle always shows its own shape
+    const inputs = {}; inputs[ex.fn] = (ex.kind === 'read' ? pr.curArgs : ex.inputs || ex.cases[0]).slice();
+    // Preserve unfinished builds and fixes.
     const ctx = ex.kind === 'read' ? null : 'p:' + ex.id;
     let kept = ctx && !fresh ? api.saved(ctx) : null, stale = false;
     if (kept) { const g = CG.parse(kept.src).functions.find((x) => x.name === ex.fn); if (!g || g.params.length !== ex.params.length) { kept = null; stale = true; } }
@@ -351,51 +359,76 @@
     }
     api.load(kept ? kept.src : ex.src || blank(ex.fn, ex.params), inputs, shown, ctx, ex.kind === 'read' ? { from: { read: ex.id } } : null);
     code.classList.toggle('shut', !st.codeBad); code.classList.toggle('locked', ex.kind === 'read');
-    api.runLock = ex.kind === 'read' ? () => (answered ? '' : 'Read the shape and answer first. Then it will run.') : null;
+    api.runLock = ex.kind === 'read' ? () => (answered || pr.revealed ? '' : 'Answer first to run the shape.') : null;
     $('#examples').value = '';
     if (CG.track) CG.track('puzzle_open', { id: ex.id });
-    draw(); fillSelect();
+    draw();
+    if (ex.kind === 'read' && st.scene) { api.fit(); CG.predict?.syncBoard(); }
+    fillSelect();
+    if (ex.kind === 'read' && !CG.embed && !CG.predict) CG.puzzleView.fade?.()?.then?.(CG.puzzleView.onFade);
     if (!CG.embed) card.querySelector('h1').focus({ preventScroll: true });
     if (stale) api.say('Your saved attempt no longer fits this puzzle, so it starts fresh.');
   }
-  function draw(result) {
-    const ex = EX[cur], card = $('#practiceCard'); card.hidden = false;
+  function draw(result, opts) {
+    const ex = EX[cur], card = $('#practiceCard'), read = ex.kind === 'read', PR = !CG.embed && read && CG.predict;
+    card.hidden = false; if (pr) pr.lastRes = result || '';
     const kind = { read: 'Predict', build: 'Build', fix: 'Fix' }[ex.kind], par = (CG.PAR || {})[ex.id];
+    const prompt = PR ? PR.taskText(ex, pr.curArgs, pr.freshRound > 0) : read ? ex.q : ex.task;
     let h = `<div class="cardhead"><span class="pk ${ex.kind}">${kind}</span> <span class="hint">${esc(ex.stage)} · ${cur + 1} of ${EX.length}</span></div>`
       + `<h1 class="ptitle" tabindex="-1">${esc(ex.title)}${done[ex.id] ? ' <span class="stars">' + stars(done[ex.id]) + '</span>' : ''}</h1>`
-      + `<p class="task">${esc(ex.kind === 'read' ? ex.q : ex.task)}</p>`;
-    if (ex.kind === 'read') h += inlineBoard + `<div class="prow"><input type="text" id="pAnswer" aria-label="Your prediction" placeholder="Your prediction" spellcheck="false"><button id="pCheck" class="primary">Check answer</button></div>`;
-    else h += `<div class="prow">${editButton(ex.kind)}<button id="pCheck">Check my shape</button></div>`;
-    h += `<div id="pResult" role="status" tabindex="-1">${result || ''}</div><details class="caseDetails"><summary>Help</summary><p class="teach">${esc(ex.teach)}</p>`
+      + `<p class="task">${esc(prompt)}</p>`;
+    if (PR && ex.id === 'r1') h = PR.inletHeading(pr.curArgs[0], EX.length, stars(done[ex.id]));
+    if (PR && !answered && !pr.revealed) h += PR.workedExampleHtml(ex, pr.curArgs, pr.exStep, pr.exOpen);
+    if (read) {
+      h += inlineBoard;
+      if (!pr.revealed) h += `<div class="prow"><input type="text" id="pAnswer" aria-label="Your prediction" placeholder="Your prediction" spellcheck="false" value="${esc(pr.lastTyped)}"${answered ? ' disabled' : ''}><button id="pCheck"${answered ? ' disabled' : ' class="primary"'}>Check answer</button></div>`;
+    } else h += `<div class="prow">${editButton(ex.kind)}<button id="pCheck">Check my shape</button></div>`;
+    h += `<div id="pResult" role="status" tabindex="-1">${result || ''}</div>`
+      + `<details class="caseDetails"><summary>Help</summary><p class="teach">${esc(ex.teach)}</p>`
       + (par ? `<p class="parline">Three stars: solve it with at most ${par.p} pieces and ${par.s} steps.</p>` : '') + '</details>';
-    if (ex.kind !== 'read') h += '<div class="prow secondary"><button id="pHint">Hint</button><button id="pReset">Start over</button></div>';
-    h += `<div class="prow nav"><button id="pPrev"${cur ? '' : ' disabled'}>‹ Previous</button><button id="pNext"${cur < EX.length - 1 ? '' : ' disabled'}>Next ›</button></div>`;
-    if (!CG.embed && ex.id === 'r1' && done[ex.id] && window.CG_SITE?.sampler) {
-      h += '<div class="prow"><button id="pSample">Try a harder puzzle</button></div>';
-    }
+    if (!read) h += '<div class="prow secondary"><button id="pHint">Hint</button><button id="pReset">Start over</button></div>';
+    const hasNext = cur < EX.length - 1, solved = (done[ex.id] || answered) && hasNext;
+    h += `<div class="prow ${solved ? 'nextRow' : 'nav'}"><button id="pPrev"${cur ? '' : ' disabled'}>‹ Previous</button><button id="pNext"${solved ? ' class="primary"' : ''}${hasNext ? '' : ' disabled'}>Next ›</button></div>`;
+    if (!CG.embed && ex.id === 'r1' && done[ex.id] && window.CG_SITE?.sampler) h += '<div class="prow afterSecondary"><button id="pSample">Try a harder puzzle</button></div>';
     renderCard(card, h);
-    if (result && !CG.embed) $('#pResult').focus({ preventScroll: true });
     $('#pPrev').onclick = () => open(cur - 1); $('#pNext').onclick = () => open(cur + 1);
     const sample = $('#pSample'); if (sample) sample.onclick = () => CG.openTeaser(3);
-    $('#pCheck').onclick = ex.kind === 'read' ? checkRead : checkBuild;
-    if (ex.kind === 'read') { const a = $('#pAnswer'); a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') checkRead(); }; }
-    else { $('#pHint').onclick = () => { $('#pResult').innerHTML = `<span class="hintline">${esc(ex.hint)}</span>`; }; $('#pReset').onclick = () => open(cur, true); }
+    const chk = $('#pCheck'); if (chk) chk.onclick = read ? checkRead : checkBuild;
+    if (read) {
+      const a = $('#pAnswer'); if (a) a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') checkRead(); };
+      if (PR) PR.wireCourseRead({ ex, st: pr, card, draw, reload: reloadRead, ans: () => currentReadAns(ex), answered });
+    } else {
+      $('#pHint').onclick = () => { $('#pResult').innerHTML = `<span class="hintline">${esc(ex.hint)}</span>`; };
+      $('#pReset').onclick = () => open(cur, true);
+    }
     const w = $('#pWatch'); if (w) w.onclick = () => api.watch(ex.fn, failed);
+    if (result && !CG.embed && !opts?.keepFocus) (PR ? PR.revealResult : (e) => e?.focus({ preventScroll: true }))($('#pResult'));
   }
+  function reloadRead() {
+    const ex = EX[cur], inputs = {}; inputs[ex.fn] = (pr.curArgs || ex.args).slice();
+    api.load(ex.src, inputs, ex.fn, null, { from: { read: ex.id }, keepView: true });
+  }
+  const currentReadAns = (ex) => readAnswer(Object.assign({}, ex, { args: pr.curArgs || ex.args }), CG.parse(ex.src));
   function checkRead() {
-    const ex = EX[cur], raw = $('#pAnswer').value.trim();
+    if (answered || (pr && pr.revealed)) return;
+    const ex = EX[cur], inp = $('#pAnswer'), raw = inp ? inp.value.trim() : '';
     if (!raw) return;
-    const actual = readAnswer(ex, CG.parse(ex.src));   // judged against the shape as given, whatever has been changed since
+    pr.lastTyped = raw;
+    const actual = currentReadAns(ex), PR = !CG.embed && CG.predict;
     let mine; try { mine = CG.value(raw); } catch (e) { mine = raw; }
     const right = CG.same(mine, actual) || String(raw).toLowerCase() === String(CG.show(actual)).toLowerCase() || (typeof actual === 'string' && raw === actual);
-    answered = true; $('#codeCard').classList.remove('locked');
+    const finishSolve = (what) => {
+      answered = true; $('#codeCard').classList.remove('locked');
+      done[ex.id] = 1; save(); if (CG.track) CG.track('puzzle_solved', { id: ex.id, stars: 1 });
+      draw(`<span class="ok">Right. ${esc(what)}</span>`);
+      fillSelect(); reloadRead(); api.play();
+    };
+    if (PR) { PR.courseCheckRead({ ex, pr, raw, actual, mine, right, draw, onSolve: finishSolve }); return; }
     const what = ex.ask === 'turns' ? 'It goes round ' + actual + (actual === 1 ? ' time' : ' times') : 'It leaves with ' + CG.show(actual);
-    if (right) { done[ex.id] = 1; save(); if (CG.track) CG.track('puzzle_solved', { id: ex.id, stars: 1 }); }
-    draw(right ? `<span class="ok">Right. ${esc(what)}. Watch it run.</span>` : `<span class="bad">Not this time. ${esc(what)}. Watch the run and find where your reading went another way.</span>`);
-    $('#pAnswer').value = raw; fillSelect();
-    // the run that is shown is the shape that was asked about, even if it has been changed since
-    const inputs = {}; inputs[ex.fn] = ex.args.slice(); api.load(ex.src, inputs, ex.fn, null, { from: { read: ex.id } });
-    api.play();
+    if (right) { finishSolve(what); return; }
+    pr.tried = pr.revealed = true; $('#codeCard').classList.remove('locked');
+    draw(`<span class="bad">Not this time. ${esc(what)}. Watch the run and find where your reading went another way.</span>`);
+    reloadRead(); api.play();
   }
   function checkBuild() {
     if (!api.ready()) { draw('<span class="bad">The JavaScript pane has a mistake, so the shape is not what is written there. Fix it first, then check again.</span>'); return; }
@@ -418,7 +451,7 @@
   api.shareLock = () => {
     const id = st.from && st.from.read;
     if (!id || done[id]) return '';
-    if (cur >= 0 && EX[cur].id === id) return answered ? 'That answer was not right yet. Answer the puzzle first. Then its shape can be shared.' : 'Answer the puzzle first. Then its shape can be shared.';
+    if (cur >= 0 && EX[cur].id === id) return answered || (pr && (pr.tried || pr.revealed)) ? 'That answer was not right yet. Answer the puzzle first. Then its shape can be shared.' : 'Answer the puzzle first. Then its shape can be shared.';
     return 'This shape is a reading puzzle you have not solved yet. Solve it first, or open another shape to share.';
   };
   fillSelect();

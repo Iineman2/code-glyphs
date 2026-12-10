@@ -6,8 +6,8 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---------------------------------------------------------------- marks: one per name, the same every time
-  const names = new Map(), taken = new Set();
-  CG.sigilReset = () => { names.clear(); taken.clear(); };
+  const names = new Map(), taken = new Set(), takenShape = new Map(), takenHue = new Map();
+  CG.sigilReset = () => { names.clear(); taken.clear(); takenShape.clear(); takenHue.clear(); };
   // Hand out marks for a whole program at once, in a fixed order, so a name's mark never depends on which shape was opened first.
   CG.sigilPlan = (list) => { list.slice().sort().forEach((n) => slot(n)); };
   // None of these may look like a combiner (+ − × ÷ % = ≠ < > ∧ ∨), a value (dot = yes, ring = no, slash = empty)
@@ -26,22 +26,30 @@
     (c) => `<path d="M-4.4,-3.8V3.8L4.4,-3.8V3.8Z" stroke="${c}" fill="none"/>`,                            // bow tie
     (c) => `<path d="M-1.8,-4.8V4.8M1.8,-4.8V4.8M-4.8,-1.8H4.8M-4.8,1.8H4.8" stroke="${c}"/>`,              // hash
   ];
-  const SLOTS = MARKS.length * 12;
+  // Distinct hues kept away from the three semantic role colours (violet ~258, mint ~161, amber ~34) as long as unused slots remain.
+  const HUES = [200, 345, 56, 222, 312, 98, 185, 8, 292, 76, 128, 238];
+  const SLOTS = MARKS.length * HUES.length;
   function slot(name) {
     if (names.has(name)) return names.get(name);
     let h = 2166136261;
     for (const ch of String(name)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
     // two names never share a mark: when all 144 are in use, a further round starts, drawn with a dot above the mark
     const round = Math.floor(taken.size / SLOTS) * SLOTS;
-    let k = h % SLOTS;
+    let shapes = takenShape.get(round), hues = takenHue.get(round);
+    if (!shapes) { shapes = new Set(); takenShape.set(round, shapes); hues = new Set(); takenHue.set(round, hues); }
+    let s = h % MARKS.length, hi = Math.floor(h / MARKS.length) % HUES.length;
+    if (shapes.size < MARKS.length) while (shapes.has(s)) s = (s + 5) % MARKS.length;
+    if (hues.size < HUES.length) while (hues.has(hi)) hi = (hi + 5) % HUES.length;
+    let k = hi * MARKS.length + s;
     while (taken.has(round + k)) k = (k + 7) % SLOTS;
+    shapes.add(k % MARKS.length); hues.add(Math.floor(k / MARKS.length));
     taken.add(round + k); names.set(name, round + k);
     return round + k;
   }
   // shadow: 0 for the first well of a name; 1, 2… for a later well that hides it (drawn with that many bars beneath)
   function sig(name, scale, shadow) {
     if (name == null) return '';
-    const key = slot(name), k = key % SLOTS, round = Math.floor(key / SLOTS), c = `hsl(${Math.floor(k / MARKS.length) * 30 + 15} 88% 76%)`;
+    const key = slot(name), k = key % SLOTS, round = Math.floor(key / SLOTS), c = `hsl(${HUES[Math.floor(k / MARKS.length)]} 90% 76%)`;
     let extra = '';
     for (let v = 0; v < (shadow || 0); v++) extra += `<path d="M-4,${6.4 + v * 2.2}H4" stroke="${c}"/>`;
     for (let v = 0; v < round; v++) extra += `<circle cx="${(v - (round - 1) / 2) * 3}" cy="-7.4" r="1" fill="${c}"/>`;

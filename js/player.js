@@ -158,6 +158,7 @@
     const lab = $('#labels'); lab.disabled = false;
     if (was.nn && was.labelsWas && !lab.checked) { lab.checked = true; lab.dispatchEvent(new Event('change')); }
     $('#codeCard').classList.remove('locked');
+    if (CG.predict) { CG.predict.setTraceControls?.(null); CG.predict.setCaption?.(''); }
     if (!keepAddress) setPz(null);
   }
   const sameArgs = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => String(x) === String(b[i]));
@@ -179,7 +180,11 @@
     const seq = ++loadSeq; pending = true; loading(true);
     let rec;
     try {
-      [rec] = await Promise.all([CG.bank.get(id), fetchJs('js/bank-view.js', () => CG.bankView, 'The puzzle player')]);
+      [rec] = await Promise.all([
+        CG.bank.get(id),
+        fetchJs('js/bank-view.js', () => CG.bankView, 'The puzzle player'),
+        CG.embed ? null : CG.puzzleView.fade?.(),
+      ]);
     } catch (e) {
       if (seq !== loadSeq) return null;
       pending = false; loading(false); throw e;
@@ -200,13 +205,13 @@
       inputs[pz.fn] = (read ? pz.args : pz.cases[0]).slice();
       let kept = ctx ? api.saved(ctx) : null;
       if (kept) { const g = CG.parse(kept.src).functions.find((f) => f.name === pz.fn); if (!g || g.params.length !== pz.params.length) { kept = null; api.forget(ctx); } }
-      bz = { id, pz, ans: read ? CG.bank.answer(pz) : null, said: [], phase: 'ask', answered: false, failed: null, nn: !pz.names, labelsWas: $('#labels').checked, gen: CG.gen(CG.parse(pz.src)) };
+      bz = { id, pz, curArgs: read ? pz.args.slice() : null, curOpts: Array.isArray(pz.o) ? pz.o.slice() : null, ans: read ? CG.bank.answer(pz) : null, said: [], missed: [], phase: 'ask', answered: false, revealed: false, freshRound: 0, exOpen: false, exStep: 0, lastTyped: '', lastResult: '', failed: null, nn: !pz.names, labelsWas: $('#labels').checked, gen: CG.gen(CG.parse(pz.src)) };
       CG.puzzleView.mode(pz.kind, pz.mv);
       api.load(kept ? kept.src : pz.src, inputs, pz.fn, ctx, read ? { from: { read: id } } : null);
       const code = $('#codeCard'), lab = $('#labels');
       if (bz.nn) { if (lab.checked) { lab.checked = false; lab.dispatchEvent(new Event('change')); } lab.disabled = true; }
       code.classList.toggle('shut', read || bz.nn || !st.codeBad); code.classList.toggle('locked', read || bz.nn);
-      const lock = () => (bz && !bz.answered ? 'Read the shape and answer first. Then it will run.' : ''); lock.bank = true;
+      const lock = () => (bz && !bz.answered && !bz.revealed ? 'Read the shape and answer first. Then it will run.' : ''); lock.bank = true;
       api.runLock = read && pz.ask !== 'branch' ? lock : null;
       if (pz.ask === 'branch') armStops();
       setPz(id); drawBank();
@@ -217,42 +222,27 @@
     } else if (CG.bank.prefetch) CG.bank.prefetch(pz.tier);
     return pz;
   }
-  function drawBank(result) {
+  function loadKeep(src, inputs, name, ctx) {
+    opening = true;
+    try { api.load(src, inputs, name, ctx, { keepView: true, from: bz ? { read: bz.id } : null }); } finally { opening = false; }
+  }
+  function drawBank(result, opts) {
     if (!bz) return;
     const pz = bz.pz, card = $('#practiceCard');
+    bz.lastResult = result || '';
     const examplesOpen = card.querySelector('.caseDetails')?.open && card.dataset.pz === pz.id;
     card.hidden = false;
     CG.puzzleView.renderCard(card, CG.bankView.puzzle(bz, result, best('z:' + pz.id)));
+    if (opening && st.scene) api.fit();
+    if (st.scene && (opening || pz.kind === 'read')) CG.predict?.syncBoard();
     if (examplesOpen && card.querySelector('.caseDetails')) card.querySelector('.caseDetails').open = true;
     card.dataset.pz = pz.id; delete card.dataset.ex; delete card.dataset.locked;
-    if (!CG.embed) {
-      const focus = opening ? $('#zTitle') : result ? $('#zResult') : bz.phase === 'call' ? $('#zNo') : null;
-      if (focus) focus.focus({ preventScroll: true });
+    CG.bankView.wire({ bz, card, draw: drawBank, checkBank, solved, step, api, loadKeep, bankError });
+    if (!CG.embed && !(opts && opts.keepFocus)) {
+      if (opening) $('#zTitle')?.focus({ preventScroll: true });
+      else if (result) (CG.predict ? CG.predict.revealResult : (e) => e?.focus({ preventScroll: true }))($('#zResult'));
+      else if (bz.phase === 'call') $('#zNo')?.focus({ preventScroll: true });
     }
-    const on = (s, f) => { const el = $(s); if (el) el.onclick = f; };
-    on('#zCheck', pz.kind === 'read' ? () => readIs($('#zAnswer').value) : checkBank);
-    on('#zHint', () => { $('#zResult').innerHTML = `<span class="hintline">${esc(pz.hint)}</span>`; });
-    on('#zReset', () => { api.forget('z:' + pz.id); openBank(pz.id).catch(bankError); });
-    on('#zRun', () => api.play());
-    on('#zYes', () => pick(true)); on('#zNo', () => pick(false));
-    on('#zWatch', () => api.watch(pz.fn, bz.failed));
-    on('#zPrev', () => step(-1)); on('#zNext', () => step(1));
-    on('#zMore', () => CG.openBrowse({ offer: true, samples: true }));
-    on('#zShare', async () => {
-      const url = new URL(canonicalSite());
-      url.searchParams.set('pz', pz.id);
-      url.searchParams.set('utm_source', 'share');
-      const status = $('#zShareStatus');
-      if (await CG.share.copy(url.href)) {
-        status.textContent = 'Challenge link copied.';
-        if (CG.track) CG.track('challenge_shared');
-      } else {
-        window.prompt('Copy this challenge link:', url.href);
-      }
-    });
-    if ($('#zMore') && CG.track) CG.track('unlock_offer');
-    card.querySelectorAll('.zopt').forEach((b) => { b.onclick = () => readIs(pz.o[+b.dataset.o]); });
-    const a = $('#zAnswer'); if (a) a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') readIs(a.value); };
   }
   function step(d) {
     if (CG.bank.isTeaser(bz.id) && CG.bank.locked()) return CG.openTeaser(bz.pz.tier + d);
@@ -342,32 +332,7 @@
     bz.failed = r.show || null; if (bz.failed) api.showCase(bz.pz.fn, bz.failed);
     drawBank(`<span class="bad">${esc(r.msg)}</span>` + (r.show ? ' <button id="zWatch">Watch this case</button>' : ''));
   }
-  // a result or a number of turns: judged against the published shape, then the run is shown
-  function readIs(raw) {
-    if (!bz || bz.answered || typeof raw !== 'string' || !raw.trim()) return;
-    const pz = bz.pz, actual = bz.ans; raw = raw.trim();
-    let mine; try { mine = CG.value(raw); } catch (e) { mine = raw; }
-    const right = actual !== null && (CG.same(mine, actual) || raw.toLowerCase() === String(CG.show(actual)).toLowerCase());
-    bz.answered = true; $('#codeCard').classList.toggle('locked', bz.nn);
-    if (right) solved(1);
-    const what = pz.ask === 'turns' ? 'It goes round ' + actual + (actual === 1 ? ' time' : ' times') : 'It leaves with ' + CG.show(actual);
-    drawBank(right ? `<span class="ok">Right. ${esc(what)}. Watch it run.</span>` : `<span class="bad">Not this time. ${esc(what)}. Watch the run and find where your reading went another way.</span>`);
-    const inputs = {}; inputs[pz.fn] = pz.args.slice(); opening = true; try { api.load(pz.src, inputs, pz.fn, null); } finally { opening = false; }
-    api.play();
-  }
-  // a call at a pause: kept, and the run goes on to the next pause (or its end)
-  function pick(yes) {
-    if (!bz || bz.phase !== 'call') return;
-    bz.said.push(yes); bz.phase = 'ask';
-    const all = bz.pz.at.length;
-    if (bz.said.length < all) { drawBank(); api.resume(); return; }
-    const right = Array.isArray(bz.ans) && bz.said.every((x, i) => x === bz.ans[i]);
-    bz.answered = true; $('#codeCard').classList.toggle('locked', bz.nn);
-    if (right) solved(1);
-    const said = (a) => a.map((x) => (x ? 'yes' : 'no')).join(', ');
-    drawBank(right ? `<span class="ok">Right: ${said(bz.ans)}. Watch the rest of the run.</span>` : `<span class="bad">Not this time. You called ${said(bz.said)}; the gate${all > 1 ? 's' : ''} answered ${said(bz.ans || [])}.</span>`);
-    api.resume();
-  }
+  // Predict answer & gate-call handlers live in js/bank-view.js.
 
   // atStart: the page was opened with this address. ?l= and ?p= waited (lessons.js, practice.js): they go ahead only if
   // the link cannot be opened.
@@ -385,7 +350,7 @@
     open(got);
   }
   CG.player = { open: (hash) => { const got = X.decode(hash); if (got && got.ok) open(got); return got; }, current: () => cur && { fp: cur.fp, ex: cur.ex }, leave,
-    openBank, bankError, bank: () => bz && { id: bz.id, kind: bz.pz.kind, ask: bz.pz.ask || null, phase: bz.phase, said: bz.said.slice(), answered: bz.answered }, leaveBank,
+    openBank, bankError, bank: () => bz && { id: bz.id, kind: bz.pz.kind, ask: bz.pz.ask || null, phase: bz.phase, said: bz.said.slice(), answered: bz.answered, revealed: bz.revealed, args: bz.curArgs ? bz.curArgs.slice() : null }, leaveBank,
     locked: () => lk && { id: lk.id, tier: lk.tier, mode: lk.mode, title: lk.title }, buy, solvedIds, freePick, MODE,
     isItchHost, isItch, canonicalSite, itchDestination, siteLabel, contactEmail, cohortHtml, wireCohort };
   window.addEventListener('hashchange', () => openFromHash(false));   // a link pasted into this same tab
@@ -419,6 +384,7 @@
     }));
   }
   CG.puzzleView.fade = () => fetchJs('js/puzzle-motion.js', () => CG.puzzleMotion, 'Puzzle effects').catch(() => {});
+  if (document.documentElement.dataset.puzzle && document.documentElement.dataset.puzzle !== 'locked') CG.puzzleView.fade().then(() => CG.puzzleView.onFade?.());
   // When it arrives, js/maker.js puts the real CG.maker in place of this stand-in and takes the button over itself.
   if (!CG.maker && $('#makerBtn')) {
     const load = () => fetchJs('js/maker.js', () => (CG.maker && CG.maker !== lazy ? CG.maker : null), 'Make puzzle');

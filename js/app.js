@@ -19,8 +19,9 @@
     { title: 'Blank: build your own', open: 'main', inputs: {}, src: `function main() {\n}\n` },
   ];
 
-  const st = { program: null, fi: 0, sel: null, cur: null, labels: true, undo: [], inputs: {}, scene: null, view: null, idx: new Map(),
+  const st = { program: null, fi: 0, sel: null, cur: null, labels: true, undo: [], inputs: {}, scene: null, view: null, userZoom: false, fitW: 0, idx: new Map(),
     prevIds: new Set(), nodeById: {}, badges: {}, ticks: {}, trace: null, ti: 0, token: null, hold: null, passed: -1 };
+  const isRead = () => document.documentElement.dataset.puzzle === 'read';
   const fn = () => st.program.functions[st.fi];
   window.CGapp = st; // for inspection and tests
 
@@ -114,7 +115,7 @@
     if (st.cur && !st.idx.has(st.cur.b)) st.cur = null;
     // An unfinished JavaScript edit is only replaced when the shape itself changes, never by a view change.
     if (!o.fromCode && !(st.codeBad && o.keepDraft)) { $('#code').value = CG.gen(st.program); codeMsg('', true); st.codeBad = false; }
-    render(); palette(); lexicon(); runPanel();
+    render(o.keepView); palette(); lexicon(); runPanel();
   }
   // ex: { src, inputs, open, ctx, shared, from }. shared: opened from a link, so nothing saved for ctx is applied to it and
   // nothing is written for it until the learner changes it. from: where the shape came from (a reading puzzle), for Share.
@@ -126,10 +127,12 @@
     const given = ex.inputs && typeof ex.inputs === 'object' ? ex.inputs : {};
     for (const k of Object.keys(given)) if (Array.isArray(given[k]) && given[k].every((x) => typeof x === 'string' || typeof x === 'number')) st.inputs[k] = given[k].map(String);
     st.fi = Math.max(0, st.program.functions.findIndex((f) => f.name === ex.open));
-    st.sel = null; st.cur = null; st.undo = []; st.view = null; st.prevIds = new Set(); st.ctx = ex.ctx || null; st.codeBad = false;
+    st.sel = null; st.cur = null; st.undo = [];
+    if (!ex.keepView) { st.view = null; st.userZoom = false; }
+    st.prevIds = new Set(); st.ctx = ex.ctx || null; st.codeBad = false;
     st.fresh = !!ex.shared; st.from = ex.from || null;
     if (!fn().body.body.length) st.cur = { b: fn().body.id, i: 0 };
-    refresh();
+    refresh({ keepView: !!ex.keepView });
     const e = st.ctx && !ex.shared ? work()[st.ctx] : null;   // typing that did not parse when it was left
     if (e && typeof e === 'object' && typeof e.draft === 'string' && e.src === ex.src) {
       $('#code').value = e.draft;
@@ -154,7 +157,7 @@
   }
 
   // ---------------------------------------------------------------- drawing
-  function render() {
+  function render(keepView) {
     const f = fn(), fnByName = {}, minis = {};
     st.program.functions.forEach((x) => { fnByName[x.name] = x; });
     const S = (st.scene = CG.layout(f, { labels: st.labels, fnByName, res: CG.resolve(f) }));
@@ -169,7 +172,9 @@
     st.prevIds = ids;
     const b = S.box, v = st.view;
     const chh = $('#canvas').clientHeight || 600, hid = v ? coachPad(chh) * (v.h / chh) : 0;  // part of the view under the lesson coach
-    if (!v || b.x < v.x || b.y < v.y || b.x + b.w > v.x + v.w || b.y + b.h > v.y + v.h - hid) fit(); else applyView();
+    if (keepView && v) applyView();
+    else if (!v || (!st.userZoom && (b.x < v.x || b.y < v.y || b.x + b.w > v.x + v.w || b.y + b.h > v.y + v.h - hid))) fit();
+    else applyView();
     paintSel();
   }
   // Room the lesson coach takes over the bottom of the canvas. On narrow screens the coach sits below the canvas
@@ -179,16 +184,23 @@
     return pad && getComputedStyle($('#coach')).position === 'absolute' ? Math.min(pad, ch * 0.4) : 0;
   }
   function fit() {
-    const svg = $('#canvas'), cw = svg.clientWidth || 900, ch = svg.clientHeight || 600, b = st.scene.box;
+    const svg = $('#canvas'), cw = svg.clientWidth || 900, ch = svg.clientHeight || 600, raw = st.scene.box;
+    const b = isRead() ? { x: raw.x + 8, y: raw.y + 4, w: Math.max(80, raw.w - 46), h: Math.max(80, raw.h - 14) } : raw;
     const pad = coachPad(ch);   // room for the lesson coach at the bottom
     const s = Math.min(cw / b.w, (ch - pad) / b.h, 1.5), w = cw / s, h = ch / s;
+    st.fitW = w; st.userZoom = false; svg.classList.remove('zoomed');
     st.view = { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - (ch - pad) / s / 2, w, h }; applyView();
+    CG.api.onView?.('fit');
   }
   function applyView() { const v = st.view; $('#canvas').setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`); }
   function zoom(k, p) {
     const v = st.view, w = Math.min(Math.max(v.w * k, 120), 12000), r = w / v.w;
     p = p || { x: v.x + v.w / 2, y: v.y + v.h / 2 };
-    st.view = { x: p.x - (p.x - v.x) * r, y: p.y - (p.y - v.y) * r, w, h: v.h * r }; applyView();
+    st.view = { x: p.x - (p.x - v.x) * r, y: p.y - (p.y - v.y) * r, w, h: v.h * r };
+    st.userZoom = true;
+    $('#canvas').classList.toggle('zoomed', !!st.fitW && w < st.fitW * 0.96);
+    applyView();
+    CG.api.onView?.('manual');
   }
   function paintSel() {
     const sc = $('#scene');
@@ -532,6 +544,7 @@
   const q = (s) => String(s).replace(/"/g, '\\"');
   function apply(e, animate, k) {
     const S = st.scene;
+    if (CG.api && typeof CG.api.onStep === 'function') try { CG.api.onStep(e, st); } catch (err) { /* ignore */ }
     switch (e.t) {
       case 'edge': { const els = lit(`.e[data-k="${q(e.k)}"]`); if (animate && els[0] && !e.quiet) pulse(els[0], 210 * k); return els[0] && !e.quiet ? 210 : 0; }
       case 'stmt': {
@@ -603,19 +616,20 @@
     const openByName = (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0) openShape(i); };
     // A touch that starts on a glyph belongs to the glyph (tap, drag, double tap), never to page scrolling. Browsers do not
     // apply touch-action to the parts of an SVG, so the canvas (touch-action: pan-y on a phone) claims such a touch here.
-    svg.addEventListener('touchstart', (e) => { if (e.cancelable && e.target.closest && e.target.closest('.nd')) e.preventDefault(); }, { passive: false });
+    svg.addEventListener('touchstart', (e) => { if (!isRead() && e.cancelable && e.target.closest && e.target.closest('.nd')) e.preventDefault(); }, { passive: false });
     svg.addEventListener('pointerdown', (e) => {
+      if (st.pinch) { down = null; return; }
       const nd = e.target.closest('.nd'), ins = e.target.closest('.ins');
-      down = { x: e.clientX, y: e.clientY, nd, ins, view: Object.assign({}, st.view), moved: false, drag: null, touch: e.pointerType === 'touch' };
+      down = { x: e.clientX, y: e.clientY, nd, ins, view: Object.assign({}, st.view), uz: st.userZoom, moved: false, drag: null, touch: e.pointerType === 'touch' };
       svg.setPointerCapture(e.pointerId);
     });
     svg.addEventListener('pointermove', (e) => {
-      if (!down) return;
+      if (!down || st.pinch) return;
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
       if (!down.moved && Math.hypot(dx, dy) < 6) return;
       if (!down.moved) {
         down.moved = true;
-        const info = down.nd && st.idx.get(down.nd.dataset.sel);
+        const info = !isRead() && down.nd && st.idx.get(down.nd.dataset.sel);
         if (info && isStmt(info.node) && info.parent.type === 'Block') {
           down.drag = { id: info.node.id, ghost: document.createElementNS(NS, 'circle') };
           down.drag.ghost.setAttribute('r', 18); down.drag.ghost.setAttribute('class', 'ghost'); $('#overlay').appendChild(down.drag.ghost);
@@ -631,7 +645,9 @@
         if (best) { const g = $('#scene').querySelector(`.ins[data-b="${best.b}"][data-i="${best.i}"]`); if (g) g.classList.add('near'); }
       } else {
         const s = st.view.w / svg.clientWidth;
-        st.view.x = down.view.x - dx * s; st.view.y = down.view.y - dy * s; applyView();
+        st.view.x = down.view.x - dx * s; st.view.y = down.view.y - dy * s;
+        if (isRead()) { st.userZoom = true; CG.api.onView?.('manual'); }
+        applyView();
       }
     });
     const up = (e) => {
@@ -643,6 +659,7 @@
       const open = d.touch && d.nd && d.nd.dataset.open;
       if (open && lastTap && lastTap.open === open && e.timeStamp - lastTap.t < 450) { lastTap = null; openByName(open); return; }
       lastTap = open ? { open, t: e.timeStamp } : null;
+      if (isRead()) return;
       if (d.nd && d.nd.dataset.sel) { st.sel = d.nd.dataset.sel; st.cur = null; }
       else if (d.ins) { st.cur = { b: d.ins.dataset.b, i: +d.ins.dataset.i }; st.sel = null; }
       else { st.sel = null; st.cur = null; }
@@ -656,7 +673,7 @@
       if (!down) return;
       const d = down; down = null; lastTap = null; svg.classList.remove('panning', 'dragging');
       if (d.drag) { d.drag.ghost.remove(); $('#scene').querySelectorAll('.ins.near').forEach((x) => x.classList.remove('near')); }
-      else if (d.moved && d.view && d.view.w) { st.view = d.view; applyView(); }
+      else if (d.moved && d.view && d.view.w) { st.view = d.view; st.userZoom = d.uz; applyView(); }
     });
     svg.addEventListener('dblclick', (e) => { const at = document.elementFromPoint(e.clientX, e.clientY), nd = at && at.closest('.nd'); if (nd && nd.dataset.open) openByName(nd.dataset.open); });
     svg.addEventListener('wheel', (e) => {
@@ -698,11 +715,12 @@
     $('#code').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Tab') { e.preventDefault(); const t = e.target, s = t.selectionStart; t.setRangeText('  ', s, t.selectionEnd, 'end'); } });
     document.addEventListener('keydown', (e) => {
       if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+      if (isRead()) return;
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); del(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
       else if (e.key === 'Escape') { st.sel = null; st.cur = null; paintSel(); }
     });
-    window.addEventListener('resize', () => { if (st.scene) fit(); });
+    window.addEventListener('resize', () => { if (st.scene && !st.userZoom) fit(); });
     wirePointer(); legend();
     const pick = Number(new URLSearchParams(location.search).get('ex') || 0);
     const hasShare = /^#[se]=/.test(location.hash);   // a share or exercise link: the startup shape takes nothing from saved free work
@@ -716,7 +734,7 @@
     return true;
   }
   function watch(name, args) { if (args && showCase(name, args)) play(); }
-  CG.api = { st, say, runPanel, runLock: null, shareLock: null, hold: null, resume, clear: () => stopRun(true), playing: () => st.token != null || st.hold != null, onClear: null, onFinish: null, padBottom: 0, onChange: null, fit, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
+  CG.api = { st, say, runPanel, runLock: null, shareLock: null, hold: null, resume, clear: () => stopRun(true), playing: () => st.token != null || st.hold != null, onClear: null, onFinish: null, onStep: null, padBottom: 0, onChange: null, fit, applyView, apply, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
     load: (src, inputs, open, ctx, how) => load(Object.assign({}, how || {}, { src, inputs: inputs || {}, open, ctx })), flush: flushCode, addStroke, putValue, opClick, play, step, del, undo, examples: EXAMPLES, select: (id) => { st.sel = id; st.cur = null; paintSel(); }, cursor: (b, i) => { st.cur = { b, i }; st.sel = null; paintSel(); }, prepare };
   init();
 })();
