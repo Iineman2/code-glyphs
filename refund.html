@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Refund Policy · Code Glyphs</title>
-<meta name="description" content="Code Glyphs 14-day refund policy: a full refund of the Full Puzzle Bank, no questions asked, within 14 calendar days of purchase.">
+<meta name="description" content="Code Glyphs 14-day automatic refund policy: instant self-serve full refund of the Full Puzzle Bank within 14 calendar days, while fewer than 3 paid tiers have been opened.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-16 -16 32 32%27%3E%3Crect x=%27-16%27 y=%27-16%27 width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230f1226%27/%3E%3Cpath d=%27M0,-10L10,0L0,10L-10,0Z%27 fill=%27none%27 stroke=%27%23b79bff%27 stroke-width=%272.4%27/%3E%3Ccircle r=%272.6%27 fill=%27%237ee8c0%27/%3E%3C/svg%3E">
 <style>
 :root { color-scheme: dark; }
@@ -17,41 +17,203 @@ h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
 h2 { font-size: 18px; margin: 28px 0 8px; }
 .dim { color: #8e97bd; }
 .card { background: #151a30; border: 1px solid #7fe6c6; border-radius: 14px; padding: 14px 18px; margin-top: 16px; }
-ol { padding-left: 22px; }
+.form-card { background: #151a30; border: 1px solid #2a3158; border-radius: 14px; padding: 18px 20px; margin-top: 18px; }
+.form-card h2 { margin-top: 0; }
+.field { margin-top: 12px; }
+.field label { display: block; font-weight: 600; margin-bottom: 4px; font-size: 14px; }
+.field input[type="text"], .field input[type="email"] {
+  width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #2a3158;
+  background: #0e1222; color: #e7ebfb; font: inherit;
+}
+.field input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #b79bff; outline-offset: 2px; }
+.check { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; font-size: 14px; color: #c7cee8; }
+.check input { margin-top: 4px; flex: 0 0 auto; }
+.btn {
+  margin-top: 16px; min-height: 44px; padding: 10px 18px; border: 0; border-radius: 8px;
+  background: #7fe6c6; color: #0e1222; font: inherit; font-weight: 700; cursor: pointer;
+}
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.status { margin-top: 14px; padding: 12px 14px; border-radius: 10px; font-size: 14px; display: none; }
+.status.show { display: block; }
+.status.ok { background: #112a24; border: 1px solid #7fe6c6; color: #d8fff2; }
+.status.err { background: #2b1520; border: 1px solid #ff7b9c; color: #ffd9e2; }
+.status.info { background: #1b2140; border: 1px solid #3a4475; color: #d6dcf5; }
+ol, ul { padding-left: 22px; }
 li { margin: 4px 0; }
 footer { border-top: 1px solid #2a3158; margin-top: 36px; padding-top: 14px; font-size: 13px; color: #8e97bd; }
 footer a { white-space: nowrap; }
 @media (max-width: 640px) { h1 { font-size: 24px; } }
 </style>
+<script>window.CG_SITE = {"paidBase":"https://codeglyphs-paid.pricepilot402-arya.workers.dev/"};</script>
 </head>
 <body>
 <div class="w">
 <a class="back" href="./">← Back to Code Glyphs</a>
-<h1>14-Day Refund Policy</h1>
-<p class="dim">Last updated: 4 December 2026</p>
+<h1>14-Day Automatic Refund Policy</h1>
+<p class="dim">Last updated: 10 December 2026</p>
 
-<div class="card"><b>Full refund within 14 days, no questions asked.</b> This 14-calendar-day request window is Code Glyphs’ own refund commitment (separate from bank settlement timing). If you are not happy with the Full Puzzle Bank (Tiers 3–10) for any reason, you can request a full refund within <b>14 calendar days</b> of purchase.</div>
+<div class="card"><b>Instant full refund within 14 days, as long as you have opened fewer than 3 paid tiers.</b> You can freely explore any <b>2 paid tiers</b> of the Full Puzzle Bank (for example, Tiers 3 and 4) and trigger an immediate full refund right on this page within <b>14 calendar days</b> of purchase. Once a license key has opened <b>3 or more distinct paid tiers</b>, automatic self-serve refunds are closed.</div>
 
-<h2>How to ask for a refund</h2>
-<ol>
-  <li>Email <a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a> within 14 calendar days of your purchase.</li>
-  <li>Include your Dodo Payments receipt or order ID so we can find the payment.</li>
-  <li>That is all: you do not need to give a reason.</li>
-</ol>
+<section class="form-card" id="refund-box" aria-labelledby="refund-heading">
+  <h2 id="refund-heading">Request an instant refund</h2>
+  <p class="dim" style="margin-top:0">Enter the license key and the email address used at Dodo Payments checkout. Your refund is submitted to Dodo Payments immediately and your license key is disabled right away.</p>
+  <form id="refund-form" novalidate>
+    <div class="field">
+      <label for="rf-key">License key</label>
+      <input id="rf-key" name="licenseKey" type="text" autocomplete="off" spellcheck="false" placeholder="Paste your license key from your Dodo receipt" required>
+    </div>
+    <div class="field">
+      <label for="rf-email">Purchase email</label>
+      <input id="rf-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+    </div>
+    <label class="check">
+      <input id="rf-confirm" type="checkbox" required>
+      <span>I understand that requesting a refund permanently disables this license key immediately.</span>
+    </label>
+    <button class="btn" id="rf-submit" type="submit">Request instant refund</button>
+    <div id="rf-status" class="status" role="status" aria-live="polite"></div>
+  </form>
+  <noscript><p class="dim">JavaScript is off: email <a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a> with your Dodo Payments receipt or order ID within 14 days.</p></noscript>
+</section>
+
+<h2>Eligibility rules</h2>
+<ul>
+  <li><b>Time window:</b> requested within <b>14 calendar days</b> of the Dodo Payments purchase timestamp (separate from bank settlement timing).</li>
+  <li><b>Usage limit:</b> your license key has opened <b>fewer than 3 distinct paid tiers</b> (0, 1, or 2 of Tiers 3–10). Opening the puzzle catalogue alone does not count as opening a paid tier, and re-opening the same tier does not count twice.</li>
+  <li><b>Identity check:</b> both the active license key and the email address on the Dodo Payments order must match.</li>
+</ul>
 
 <h2>How you are paid back</h2>
 <p>Refunds are issued to your original payment method through <b>Dodo Payments</b>, our Merchant of Record. Per Dodo Payments’ published settlement window, refunded funds typically arrive within <b>5–10 business days</b>, depending on your bank or card issuer.</p>
 
 <h2>What happens to your license key</h2>
-<p>When we process a refund, we disable the license key for that purchase in Dodo Payments. The license service can take up to 5 minutes to reject the key. An open tab may keep puzzles it already loaded until you reload or close it. The course and all 224 free bank puzzles stay available.</p>
+<p>As soon as your refund is accepted, your license key is disabled in Dodo Payments and blocked from loading Tiers 3–10. An open browser tab may keep puzzles it already loaded until you reload or close it. The 9-lesson course and all 224 free bank puzzles stay available.</p>
 
-<h2>After 14 days</h2>
-<p>Requests after 14 days are not covered by this policy, but if something is broken or you were charged by mistake, email us anyway and we will look at it. This policy does not limit any rights you have under consumer protection law.</p>
+<h2>Past 14 days, 3+ tiers opened, or need help?</h2>
+<p>Automatic refunds do not cover purchases past 14 days or keys that have already opened 3 or more paid tiers. If something is broken, you hit a technical issue, or you were charged by mistake, email <a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a> with your Dodo Payments receipt or order ID and we will look at it. This policy does not limit any rights you have under consumer protection law.</p>
 
 <h2>Contact</h2>
 <p><a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a> · Code Glyphs, operated by Arya Singh, Mumbai, India. See also our <a href="terms.html">Terms of Service</a> and <a href="pricing.html">Pricing</a>.</p>
 
 <footer><a href="pricing.html">Pricing</a> · <a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a> · <a href="refund.html" aria-current="page">Refunds</a> · Contact: <a href="mailto:aryasingh080202@gmail.com">aryasingh080202@gmail.com</a> · <a href="https://github.com/Iineman2/code-glyphs/issues" rel="noopener">GitHub Issues</a></footer>
 </div>
+<script>
+(function () {
+  var form = document.getElementById('refund-form');
+  var keyEl = document.getElementById('rf-key');
+  var emailEl = document.getElementById('rf-email');
+  var confirmEl = document.getElementById('rf-confirm');
+  var btnEl = document.getElementById('rf-submit');
+  var statusEl = document.getElementById('rf-status');
+  if (!form || !keyEl || !emailEl || !confirmEl || !btnEl || !statusEl) return;
+
+  var KEY_RE = /^[\x21-\x7e]{12,128}$/;
+  var EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+  var UKEY = 'cg_unlock_v1';
+
+  function baseOk(u) {
+    if (typeof u !== 'string' || !u) return null;
+    try {
+      var x = new URL(u, location.href), p = x.protocol, h = x.hostname;
+      if (x.username || x.password || x.search || x.hash) return null;
+      if (!(p === 'https:' || (p === 'http:' && (h === 'localhost' || h === '127.0.0.1')))) return null;
+      return x.href.replace(/\/?$/, '/');
+    } catch (e) { return null; }
+  }
+
+  function show(kind, msg) {
+    statusEl.className = 'status show ' + kind;
+    statusEl.textContent = msg;
+  }
+
+  var saved = null;
+  try {
+    var raw = localStorage.getItem(UKEY);
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') saved = parsed;
+    }
+  } catch (e) { saved = null; }
+
+  if (saved && typeof saved.key === 'string' && KEY_RE.test(saved.key.trim())) {
+    keyEl.value = saved.key.trim();
+  }
+
+  var paidBase = baseOk((window.CG_SITE && window.CG_SITE.paidBase) || (saved && saved.base) || '');
+  if (!paidBase) {
+    btnEl.disabled = true;
+    show('info', 'Automatic refunds are available on the live Code Glyphs website. You can also email aryasingh080202@gmail.com with your Dodo Payments receipt.');
+    return;
+  }
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var key = keyEl.value.trim();
+    var email = emailEl.value.trim().toLowerCase();
+    if (!KEY_RE.test(key)) {
+      show('err', 'Please enter your full license key from your Dodo Payments receipt (12 to 128 characters, no spaces).');
+      keyEl.focus();
+      return;
+    }
+    if (!EMAIL_RE.test(email)) {
+      show('err', 'Please enter the email address you used at Dodo Payments checkout.');
+      emailEl.focus();
+      return;
+    }
+    if (!confirmEl.checked) {
+      show('err', 'Please tick the confirmation box to continue.');
+      confirmEl.focus();
+      return;
+    }
+
+    btnEl.disabled = true;
+    btnEl.textContent = 'Processing refund…';
+    show('info', 'Checking your license key and purchase with Dodo Payments…');
+
+    var ac = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = ac ? setTimeout(function () { ac.abort(); }, 15000) : null;
+
+    fetch(paidBase + 'refund', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ licenseKey: key, email: email }),
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      signal: ac ? ac.signal : undefined
+    }).then(function (res) {
+      return res.text().then(function (txt) {
+        var data = null;
+        try { data = JSON.parse(txt); } catch (e) { data = null; }
+        return { ok: res.ok, status: res.status, data: data };
+      });
+    }).then(function (out) {
+      if (out.ok && out.data && out.data.ok) {
+        try {
+          if (saved && saved.key && saved.key.trim() === key) localStorage.removeItem(UKEY);
+        } catch (e) { /* ignore storage errors */ }
+        keyEl.value = '';
+        confirmEl.checked = false;
+        var refNote = out.data.refundId ? ' Reference: ' + out.data.refundId + '.' : '';
+        show('ok', 'Refund submitted to Dodo Payments and your license key has been disabled.' + refNote + ' Funds typically return to your original payment method in 5–10 business days.');
+        btnEl.textContent = 'Refund submitted';
+        return;
+      }
+      var errMsg = (out.data && typeof out.data.error === 'string' && out.data.error)
+        ? out.data.error
+        : 'We could not process the refund automatically (status ' + out.status + '). Please email aryasingh080202@gmail.com with your Dodo receipt.';
+      show('err', errMsg);
+      btnEl.disabled = false;
+      btnEl.textContent = 'Request instant refund';
+    }).catch(function () {
+      show('err', 'Could not reach the refund service. Please check your connection and try again, or email aryasingh080202@gmail.com with your Dodo receipt.');
+      btnEl.disabled = false;
+      btnEl.textContent = 'Request instant refund';
+    }).finally(function () {
+      if (timer) clearTimeout(timer);
+    });
+  });
+})();
+</script>
 </body>
 </html>
