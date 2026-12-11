@@ -1,8 +1,8 @@
 :root {
   --bg: #0e1222; --panel: #151a30; --panel2: #1b2140; --line: #2a3158; --text: #e7ebfb; --dim: #8e97bd;
   --ctl: #b9a0f5; --val: #7fe6c6; --eff: #f6b55e; --ext: #eef2ff; --bad: #ff8f8f;
-  --play-bg: #131b25; --play-panel: #1a2431; --play-control: #202d3c; --play-rule: #384655;
-  --play-text: #eef1f4; --play-muted: #a5b3c2; --play-border: #718096; --play-action: #83dec4; --play-action-text: #102723;
+  --play-bg: var(--bg); --play-panel: var(--panel); --play-control: var(--panel2); --play-rule: var(--line);
+  --play-text: var(--text); --play-muted: #9aa3c7; --play-border: #434e84; --play-action: var(--val); --play-action-text: #06251c;
 }
 #puzzleWorkspace { display: contents; }
 #puzzleLoading { display: none; }
