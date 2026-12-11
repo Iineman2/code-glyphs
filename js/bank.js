@@ -250,7 +250,19 @@
   // the tiers either side of t, when the browser is idle (or after half a second where it has no idle callback)
   const later = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 500 }) : setTimeout(fn, 500));
   const prefetch = (t) => { for (const n of [t - 1, t + 1]) if (Number.isInteger(n) && n > 0 && n < 11 && !(ix && ix.chunks[pad(n)].lock && !canUnlock())) later(() => load(pad(n)).catch(() => {})); };
-  CG.bank = { ready, loadIndex: ready, load, loadChunk: (t) => load(typeof t === 'number' ? pad(t) : t), get, peek: (id) => (isId(id) && own(recs, id) ? recs[id] : null), meta, entries: () => list(), list, toPuzzle, prefetch, stops, answer,
-    tiers, teaser: (tier) => [...teasers.keys()][tier - 3], isTeaser: (id) => teasers.has(id), title: (id) => (isId(id) ? (own(recs, id) ? recs[id].t : titles[id] || null) : null), locked: () => !!(ix && (ix.lk || []).length), setUnlock, unlock, canUnlock, upgrade, keyOk,
+  function daily(dateStr) {
+    if (!ix || !Array.isArray(ix.daily) || !ix.daily.length) return null;
+    const today = typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : new Date().toISOString().slice(0, 10);
+    const ep = Date.parse(ix.epoch || '2026-12-01'), cur = Date.parse(today);
+    const idx = Number.isFinite(ep) && Number.isFinite(cur) && cur >= ep ? Math.floor((cur - ep) / 864e5) : 0;
+    return { id: ix.daily[idx % ix.daily.length], dayNum: idx + 1, date: today, total: ix.daily.length };
+  }
+  function nextTeaser(solvedSet) {
+    const s = solvedSet && typeof solvedSet.has === 'function' ? solvedSet : new Set();
+    for (let t = 3; t <= 10; t++) { const id = [...teasers.keys()][t - 3]; if (id && !s.has(id)) return { tier: t, id }; }
+    return null;
+  }
+  CG.bank = { ready, loadIndex: ready, load, loadChunk: (t) => load(typeof t === 'number' ? pad(t) : t), get, peek: (id) => (isId(id) && own(recs, id) ? recs[id] : null), meta, entries: () => list(), list, toPuzzle, prefetch, stops, answer, daily,
+    tiers, teaser: (tier) => [...teasers.keys()][tier - 3], nextTeaser, isTeaser: (id) => teasers.has(id), title: (id) => (isId(id) ? (own(recs, id) ? recs[id].t : titles[id] || null) : null), locked: () => !!(ix && (ix.lk || []).length), setUnlock, unlock, canUnlock, upgrade, keyOk,
     _reg: (id, items) => CG.bankPut(id, ix && ix.b, items) };
 })();

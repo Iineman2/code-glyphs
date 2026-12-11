@@ -39,9 +39,32 @@
     if (bz.answered || bz.revealed) return '';
     return '<label for="zAnswer" class="answerLabel">Your prediction</label><div class="prow"><input type="text" id="zAnswer" placeholder="Enter an answer" spellcheck="false" value="' + esc(bz.lastTyped || '') + '"><button id="zCheck" class="primary">Check answer</button></div>';
   }
+  function shareCardText(bz, n, dailyInfo) {
+    const pz = bz.pz, isDaily = !!(dailyInfo && dailyInfo.id === bz.id);
+    const url = new URL(CG.player.canonicalSite());
+    if (isDaily) url.searchParams.set('daily', '1');
+    else url.searchParams.set('pz', pz.id);
+    url.searchParams.set('utm_source', 'share');
+    const head = isDaily
+      ? `Code Glyphs Daily #${dailyInfo.dayNum} · Tier ${pz.tier} · ${modeName[pz.kind]}`
+      : `Code Glyphs · Tier ${pz.tier} · ${modeName[pz.kind]}`;
+    let line;
+    if (pz.kind === 'read') {
+      const tries = (bz.missed ? bz.missed.length : 0) + 1;
+      const badge = tries === 1 ? '🟩' : tries === 2 ? '🟧' : '🟨';
+      line = `${badge} Solved in ${tries} ${tries === 1 ? 'try' : 'tries'}`;
+    } else {
+      const stars = Math.max(1, Math.min(3, n || 1));
+      const badge = stars === 3 ? '🟩' : stars === 2 ? '🟨' : '🟦';
+      line = `${badge} ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} Solved`;
+    }
+    return `${head}\n${line}\nCan you trace it? ${url.href}`;
+  }
   function puzzle(bz, result, n) {
     const pz = bz.pz, par = (CG.PAR || {})[pz.id], sample = CG.bank.isTeaser(pz.id) && CG.bank.locked();
-    const label = sample ? `Sample ${pz.tier - 2} of 8` : `Tier ${pz.tier}`;
+    const dailyInfo = CG.bank.daily ? CG.bank.daily() : null;
+    const isDaily = !!(dailyInfo && dailyInfo.id === bz.id);
+    const label = sample ? `Sample ${pz.tier - 2} of 8` : (isDaily ? `Daily #${dailyInfo.dayNum} · Tier ${pz.tier}` : `Tier ${pz.tier}`);
     const PR = !CG.embed && CG.predict;
     const isRead = pz.kind === 'read';
     const prompt = isRead && PR ? PR.taskText(pz, bz.curArgs, bz.freshRound > 0) : pz.task;
@@ -72,14 +95,33 @@
     const entries = CG.bank.entries();
     const first = sample ? pz.tier === 3 : entries[0]?.id === bz.id;
     const last = sample ? pz.tier === 10 : entries[entries.length - 1]?.id === bz.id;
+    bz.lastStars = n || 0;
     const solvedNow = !!(n || bz.answered);
     if (solvedNow && !last) {
       h += `<div class="prow nextRow"><button id="zPrev"${first ? ' disabled' : ''}>‹ Previous</button><button id="zNext" class="primary">Next ${sample ? 'sample' : 'puzzle'} ›</button></div>`;
     } else {
       h += `<div class="prow nav"><button id="zPrev"${first ? ' disabled' : ''}>‹ Previous</button><button id="zNext"${last ? ' disabled' : ''}>Next ${sample ? 'sample' : 'puzzle'} ›</button></div>`;
     }
-    if (!CG.embed && n && sample) {
-      h += '<div class="prow afterSecondary"><button id="zMore">Unlock 856 more puzzles · $15 once</button><button id="zShare">Copy challenge link</button></div><p id="zShareStatus" role="status"></p>';
+    if (!CG.embed && n) {
+      if (sample) {
+        h += '<div class="prow afterSecondary"><button id="zMore">Unlock 856 more puzzles · $15 once</button><button id="zShare">Copy challenge link</button><button id="zShareCard">Copy result card</button></div>'
+          + '<p class="parline">One-time unlock (₹449 in India) · 14-day instant refund · no account.</p><p id="zShareStatus" role="status"></p>';
+      } else if (CG.bank.locked()) {
+        const bankDone = CG.player.solvedIds ? CG.player.solvedIds().size : 0;
+        const courseDone = CG.practice && CG.practice.progress ? Object.keys(CG.practice.progress()).filter((k) => CG.practice.progress()[k]).length : 0;
+        const nextT = CG.bank.nextTeaser ? CG.bank.nextTeaser(CG.player.solvedIds ? CG.player.solvedIds() : null) : null;
+        if (bankDone + courseDone >= 2) {
+          if (nextT) {
+            h += `<div class="prow afterSecondary"><button id="zEscalate" class="primary" data-tier="${nextT.tier}">Try a hard Tier ${nextT.tier} challenge →</button><button id="zShareCard">Copy result card</button></div><p id="zShareStatus" role="status"></p>`;
+          } else {
+            h += '<div class="prow afterSecondary"><button id="zMore" class="primary">Unlock 856 more puzzles · $15 once</button><button id="zShareCard">Copy result card</button></div><p id="zShareStatus" role="status"></p>';
+          }
+        } else {
+          h += '<div class="prow afterSecondary"><button id="zShareCard">Copy result card</button></div><p id="zShareStatus" role="status"></p>';
+        }
+      } else {
+        h += '<div class="prow afterSecondary"><button id="zShareCard">Copy result card</button></div><p id="zShareStatus" role="status"></p>';
+      }
     }
     return h;
   }
@@ -178,6 +220,11 @@
     on('#zWatch', () => api.watch(pz.fn, bz.failed));
     on('#zPrev', () => step(-1)); on('#zNext', () => step(1));
     on('#zMore', () => CG.openBrowse({ offer: true, samples: true }));
+    on('#zEscalate', () => {
+      const btn = $('#zEscalate'), t = btn ? +btn.dataset.tier : 3;
+      if (CG.track) CG.track('escalator_sample_click', { id: 't' + t });
+      CG.openTeaser(t);
+    });
     on('#zExplain', reveal);
     on('#zFresh', startFresh);
     if (PR) PR.wireExample(card, bz, (focusSel) => { draw(bz.lastResult, { keepFocus: true }); PR.focusLater(focusSel); });
@@ -191,6 +238,17 @@
         if (CG.track) CG.track('challenge_shared');
       } else {
         window.prompt('Copy this challenge link:', url.href);
+      }
+    });
+    on('#zShareCard', async () => {
+      const dailyInfo = CG.bank.daily ? CG.bank.daily() : null;
+      const text = shareCardText(bz, bz.lastStars || 1, dailyInfo);
+      const status = $('#zShareStatus');
+      if (await CG.share.copy(text)) {
+        status.textContent = 'Spoiler-free result card copied.';
+        if (CG.track) CG.track('share_result', { id: dailyInfo && dailyInfo.id === bz.id ? 'daily' : pz.id });
+      } else {
+        window.prompt('Copy your result card:', text);
       }
     });
     if ($('#zMore') && CG.track) CG.track('unlock_offer');

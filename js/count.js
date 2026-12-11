@@ -9,9 +9,10 @@
   } catch (e) { /* no storage: no opt-out to read */ }
   let no = false; try { no = new URLSearchParams(L.search).get('notrack') === '1'; } catch (e) { no = false; }
   if (no || N.doNotTrack === '1' || window.doNotTrack === '1' || N.globalPrivacyControl === true) { site.optedOut = true; return; }
+  const SOURCES = /^(x|itch|dev|hashnode|share|linkedin|reddit|hn|newsletter|shorts|bluesky)$/;
   function taggedSource(url) {
     const source = url.searchParams.get('utm_source');
-    return /^(x|itch|dev|hashnode|share)$/.test(source || '') ? source : '';
+    return SOURCES.test(source || '') ? source : '';
   }
   const here = new URL(L.href);
   const itch = /(?:^|\.)itch\.zone$/i.test(here.hostname);
@@ -25,7 +26,7 @@
     if (source) sessionStorage.setItem('cg_traffic_source', source);
     else {
       const saved = sessionStorage.getItem('cg_traffic_source');
-      if (/^(x|itch|dev|hashnode|share)$/.test(saved || '')) source = saved;
+      if (SOURCES.test(saved || '')) source = saved;
     }
   } catch (err) { /* counting works without browser storage */ }
   source ||= 'other';
@@ -34,7 +35,7 @@
     bank_solved: 'puzzle_solved', puzzle_solved: 'puzzle_solved', exercise_solved: 'puzzle_solved',
     unlock_offer: 'offer_shown', checkout_open: 'checkout_open', unlock_verified: 'unlock_verified',
     itch_checkout_link: 'itch_handoff',
-    cohort_click: 'classroom_click', challenge_shared: 'challenge_shared',
+    cohort_click: 'classroom_click', challenge_shared: 'challenge_shared', share_result: 'challenge_shared',
   };
   const seen = new Set(), queue = []; let ready = false;
   const send = (e) => { try { window.goatcounter.count({ path: e.name + (e.id ? '-' + e.id : ''), title: e.name, event: true, referrer: '' }); } catch (err) { /* counting must never break the page */ } };

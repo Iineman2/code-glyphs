@@ -30,7 +30,7 @@
     let h = `<div class="hbox"><button id="hClose" title="Close">×</button>` + (typeof note === 'string' && note ? `<p class="hnote">${esc(note)}</p>` : '')
       + `<div class="hhero"><div><h1>Code Glyphs</h1><p class="htag">Read, fix, and build programs drawn as shapes.</p>`
       + `<div class="hbtns"><button id="hPlay" class="primary">Play a puzzle</button><button id="hStart">${resume === 0 && !page && !lessonsDone ? 'Start with lesson 1' : resume < 0 ? 'Review lessons' : 'Continue: lesson ' + (resume + 1)}</button></div>`
-      + `<div class="hbtns hsecondary">${SITE.sampler ? '<button id="hHard">Try a hard puzzle</button>' : ''}<button id="hBank">Puzzles (1,080)</button><button id="hFree">Open editor</button></div></div><div class="hart" aria-hidden="true">${hero}</div></div>`
+      + `<div class="hbtns hsecondary"><button id="hDaily">Daily trace</button>${SITE.sampler ? '<button id="hHard">Try a hard puzzle</button>' : ''}<button id="hBank">Puzzles (1,080)</button><button id="hFree">Open editor</button></div></div><div class="hart" aria-hidden="true">${hero}</div></div>`
       + `<h2>Lessons <span>${lessonsDone} of ${L.length} done</span></h2><div class="hgrid">`
       + L.map((l, i) => `<button class="htile${lp.done[l.id] ? ' done' : ''}" data-l="${i}"><b>${i + 1}</b><span>${esc(l.title)}</span><i>${lp.done[l.id] ? '✓' : ''}</i></button>`).join('') + `</div>`
       + `<h2>Puzzles <span>${starCount} of ${starMax} stars</span></h2>`;
@@ -42,6 +42,7 @@
     });
     h += '</div>' + (SITE.feedback ? '<p class="hfoot"><a href="' + esc(SITE.feedback) + '" target="_blank" rel="noopener">Report a problem</a></p>' : '') + '</div>';
     const el = $('#home'); el.innerHTML = h; el.hidden = false;
+    $('#hDaily').onclick = () => { if (CG.openDaily) CG.openDaily(); };
     if (SITE.sampler) $('#hHard').onclick = () => CG.openTeaser(3);
     $('#hClose').onclick = hide;
     $('#hPlay').onclick = () => CG.practice.open(Math.max(0, EX.findIndex((x) => !pp[x.id])));
@@ -56,16 +57,11 @@
   // in the address changes nothing: itch.io adds ?v=… to the page it embeds, and links from elsewhere add ?utm_source=… or ?fbclid=….
   // ?embed=1 (a page shown inside another site's frame) never shows Home either.
   // ?make=1 opens Make puzzle instead (player.js).
-  const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex', 'pz'].some((k) => q.has(k)) || q.get('embed') === '1' || q.get('make') === '1'; };
+  const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex', 'pz', 'daily'].some((k) => q.has(k)) || q.get('embed') === '1' || q.get('make') === '1'; };
   CG.home = { show, hide, asked };
   $('#homeBtn').onclick = show;
   $('#examples').addEventListener('change', hide);
-  // Coming back is counted by distinct calendar days (UTC), not by tabs: cg_days_v1 = { v: 1, days: ['YYYY-MM-DD', ...], d7 }.
-  // The first page of a new day sends visit-1, visit-2 or visit-3 (on the 1st, 2nd and 3rd day with a visit), and once a
-  // visit comes 7 or more days after the first, visit-d7. A second tab, or a reload, the same day sends nothing. Unreadable
-  // storage starts again, and a stored day that is not a real calendar day from 2020 to 2100, or is after today, is dropped
-  // (so 0000-00-00 or 2026-02-31 never makes a first visit look like a second). Frames (?embed=1) are counted as embeds
-  // instead (player.js).
+  // Distinct UTC-day visit counts (visit-1/2/3, visit-d7); frames are counted separately.
   if (!CG.embed) try {
     const K = 'cg_days_v1', today = new Date().toISOString().slice(0, 10), D = /^(\d{4})-(\d{2})-(\d{2})$/;
     const real = (d) => { const m = typeof d === 'string' && D.exec(d); if (!m) return false; const y = +m[1], mo = +m[2], dd = +m[3], t = new Date(Date.UTC(y, mo - 1, dd));

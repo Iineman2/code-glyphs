@@ -403,7 +403,7 @@
     const stub = {}, real = () => fetchJs('js/bank.js', () => (CG.bank && CG.bank !== stub ? CG.bank : null), 'The puzzle bank');
     for (const k of ['ready', 'loadIndex', 'load', 'loadChunk', 'get']) stub[k] = (...a) => real().then((b) => b[k](...a));
     stub.upgrade = (...a) => (isItch() ? Promise.reject(new Error('locked')) : real().then((b) => b.upgrade(...a)));
-    for (const k of ['peek', 'meta', 'title', 'toPuzzle', 'answer', 'stops']) stub[k] = () => null;
+    for (const k of ['peek', 'meta', 'title', 'toPuzzle', 'answer', 'stops', 'daily']) stub[k] = () => null;
     for (const k of ['entries', 'list', 'tiers']) stub[k] = () => [];
     for (const k of ['prefetch', 'locked']) stub[k] = () => false;
     const UKEY = 'cg_unlock_v1', plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;
@@ -440,20 +440,23 @@
       (b) => { if (seq === loadSeq) return b.show(o); },
       (e) => { if (seq === loadSeq) puzzleError(e.message + '. Try again.'); });
   };
-  CG.openTeaser = async (tier) => {
+  async function openPick(pick, msg, track) {
     const seq = ++loadSeq; loading(true);
     let id;
     try {
       await CG.bank.ready();
       if (seq !== loadSeq) return;
-      id = CG.bank.teaser(tier);
-      if (!id) throw Error('this sample is unavailable');
+      id = pick();
+      if (!id) throw Error(msg);
     } catch (e) {
       if (seq === loadSeq) { loading(false); bankError(e); }
       return;
     }
+    if (track && CG.track) CG.track(track, { id });
     await openBank(id).catch(bankError);
-  };
+  }
+  CG.openTeaser = (tier) => openPick(() => tier ? CG.bank.teaser(tier) : (CG.bank.nextTeaser(solvedIds())?.id || CG.bank.teaser(3)), 'this sample is unavailable');
+  CG.openDaily = () => openPick(() => CG.bank.daily()?.id, 'the daily puzzle is unavailable', 'daily_open');
   const bb = $('#browseBtn'); if (bb) bb.onclick = () => CG.openBrowse({ samples: !!(bz && CG.bank.isTeaser(bz.id)) });
   if (CG.track) {
     const t0 = CG.track;
@@ -486,8 +489,11 @@
       if (CG.embedOpen) CG.embedOpen();
     });
   } else if (CG.embedOpen) CG.embedOpen();
-  else if (want === null && !location.hash && !isItch()) {
-    if (q0.get('redeem') === '1') CG.openBrowse({ key: true });
-    else if (q0.get('unlock') === '1') CG.openBrowse({ offer: true });
+  else if (want === null && !location.hash) {
+    if (q0.get('daily') === '1') CG.openDaily();
+    else if (!isItch()) {
+      if (q0.get('redeem') === '1') CG.openBrowse({ key: true });
+      else if (q0.get('unlock') === '1') CG.openBrowse({ offer: true });
+    }
   }
 })();

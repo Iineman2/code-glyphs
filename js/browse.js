@@ -69,9 +69,13 @@
     const nOpen = open.reduce((a, t) => a + t.n, 0), nShut = shut.reduce((a, t) => a + t.n, 0), span = (ts) => ts.length ? 'Tier' + (ts.length > 1 ? 's ' + ts[0].tier + '–' + ts[ts.length - 1].tier : ' ' + ts[0].tier) : '';
     const done = CG.bank.list({ locked: true }).filter((q) => solved.has(q.id)).length;
     const samples = shut.filter((t) => CG.bank.teaser(t.tier)).length;
+    const daily = CG.bank.daily ? CG.bank.daily() : null;
     let h = `<div class="bwbox"><button id="bwClose" title="Close (Esc)">×</button>`
       + `<h2 id="bwHead" tabindex="-1">Puzzle bank <span>${num(all)} puzzles · ${done} solved</span></h2>`
+      + '<div class="prow" style="margin-bottom:8px;gap:8px;flex-wrap:wrap">'
+      + (daily ? `<button id="bwDaily">Daily trace #${daily.dayNum}${solved.has(daily.id) ? ' · ✓ Solved' : ''}</button>` : '')
       + (shut.length ? '<button id="bwUnlockLink">View unlock options · $15 once</button>' : '')
+      + '</div>'
       + (samples ? `<details class="bwsamples"${samplesOpen ? ' open' : ''}><summary class="bwsummary">${samples} free hard puzzles</summary><div class="bwsamplegrid">` + shut.map((t) => {
         const id = CG.bank.teaser(t.tier);
         return id ? `<button data-teaser="${t.tier}"><small>Tier ${t.tier} · ${MODE[id[0]]}${solved.has(id) ? ' · Solved' : ''}</small>${esc(CG.bank.title(id) || id)}</button>` : '';
@@ -108,6 +112,7 @@
     box.querySelectorAll('[data-teaser]').forEach((b) => { b.onclick = () => { hide(); CG.openTeaser(+b.dataset.teaser); }; });
     const offerShown = () => { if (CG.track) CG.track('unlock_offer'); };
     const buy = $('#bwBuy'); if (buy) buy.onclick = () => { offerShown(); P.buy(shut[0].tier, $('#bwMsg')); };
+    const bwDaily = $('#bwDaily'); if (bwDaily) bwDaily.onclick = () => { hide(); if (CG.openDaily) CG.openDaily(); };
     const unlockLink = $('#bwUnlockLink'); if (unlockLink) unlockLink.onclick = () => { offerShown(); const target = buy || $('#bwItch'); target.focus(); target.scrollIntoView({ block: 'center' }); };
     const bi = $('#bwItch'); if (bi) bi.onclick = () => { offerShown(); if (CG.track) CG.track('itch_checkout_link', { id: 't' + shut[0].tier }); };
     const kt = $('#bwKeyToggle'); if (kt) kt.onclick = () => { keyOpen = !keyOpen; $('#bwKeyRow').hidden = !keyOpen; kt.setAttribute('aria-expanded', String(keyOpen)); if (keyOpen) $('#bwKey').focus(); };

@@ -389,10 +389,13 @@
     if (!read) h += '<div class="prow secondary"><button id="pHint">Hint</button><button id="pReset">Start over</button></div>';
     const hasNext = cur < EX.length - 1, solved = (done[ex.id] || answered) && hasNext;
     h += `<div class="prow ${solved ? 'nextRow' : 'nav'}"><button id="pPrev"${cur ? '' : ' disabled'}>‹ Previous</button><button id="pNext"${solved ? ' class="primary"' : ''}${hasNext ? '' : ' disabled'}>Next ›</button></div>`;
-    if (!CG.embed && ex.id === 'r1' && done[ex.id] && window.CG_SITE?.sampler) h += '<div class="prow afterSecondary"><button id="pSample">Try a harder puzzle</button></div>';
+    if (!CG.embed && done[ex.id] && window.CG_SITE?.sampler && (ex.id === 'r1' || (Object.keys(done).length >= 2 && !CG.bank?.canUnlock?.()))) {
+      h += `<div class="prow afterSecondary"><button id="pSample">${ex.id === 'r1' ? 'Try a harder puzzle' : 'Try a hard puzzle →'}</button></div>`;
+    }
     renderCard(card, h);
     $('#pPrev').onclick = () => open(cur - 1); $('#pNext').onclick = () => open(cur + 1);
-    const sample = $('#pSample'); if (sample) sample.onclick = () => CG.openTeaser(3);
+    const sample = $('#pSample');
+    if (sample) sample.onclick = () => CG.openTeaser(ex.id === 'r1' ? 3 : 0);
     const chk = $('#pCheck'); if (chk) chk.onclick = read ? checkRead : checkBuild;
     if (read) {
       const a = $('#pAnswer'); if (a) a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') checkRead(); };
