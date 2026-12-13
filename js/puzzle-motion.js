@@ -1158,6 +1158,7 @@
     };
     on('#zExToggle', () => {
       if (state.exOpen) return close();
+      state.helped = true;
       state.exScroll = window.scrollY; state.exOpen = true; state.exStep = 0; redraw('#zExToggle');
       if (compactMQ.matches) $('#inlineBoard')?.scrollIntoView({ block: 'start' });
     });
@@ -1168,6 +1169,7 @@
     const { ex, st, card, draw, reload, ans, answered } = ctx;
     const on = (s, f) => { const el = $(s); if (el) el.onclick = f; };
     syncReference();
+    card.querySelector('.referenceLink')?.addEventListener('click', () => { st.helped = true; });
     applyExampleSpots(ex, st.curArgs, st.exStep, st.exOpen && !answered && !st.revealed);
     wireExample(card, st, (focusSel) => { draw(st.lastRes, { keepFocus: true }); focusLater(focusSel); });
     if (answered || st.revealed) {

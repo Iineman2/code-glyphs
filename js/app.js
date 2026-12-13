@@ -2,6 +2,13 @@
 (function () {
   'use strict';
   const CG = window.CG, N = CG.N;
+  // Direct puzzle and lesson links open before Home loads.
+  CG.events = [];
+  CG.track = (name, data) => {
+    const event = { name, at: Date.now(), ...data };
+    CG.events.push(event);
+    try { window.CG_TRACK?.(event); } catch (err) { /* optional host */ }
+  };
   const $ = (s) => document.querySelector(s);
   const NS = 'http://www.w3.org/2000/svg';
   const NAME = /^[A-Za-z_$][\w$]*$/;

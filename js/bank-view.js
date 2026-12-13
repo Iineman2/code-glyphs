@@ -154,6 +154,10 @@
       if (!bz || bz.answered || bz.revealed || typeof raw !== 'string' || !raw.trim()) return;
       raw = raw.trim();
       if (Array.isArray(bz.curOpts) && bz.missed.includes(raw)) return;
+      if (CG.bank.isTeaser(pz.id) && !bz.attempted) {
+        bz.attempted = true;
+        CG.track('sample_attempt', { id: pz.id });
+      }
       const { mine, right } = isRightVal(raw, bz.ans);
       if (!right) {
         bz.lastTyped = raw;

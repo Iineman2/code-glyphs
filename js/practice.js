@@ -361,7 +361,7 @@
     code.classList.toggle('shut', !st.codeBad); code.classList.toggle('locked', ex.kind === 'read');
     api.runLock = ex.kind === 'read' ? () => (answered || pr.revealed ? '' : 'Answer first to run the shape.') : null;
     $('#examples').value = '';
-    if (CG.track) CG.track('puzzle_open', { id: ex.id });
+    CG.track('puzzle_open', { id: ex.id, repeat: !!done[ex.id] });
     draw();
     if (ex.kind === 'read' && st.scene) { api.fit(); CG.predict?.syncBoard(); }
     fillSelect();
@@ -422,7 +422,9 @@
     const right = CG.same(mine, actual) || String(raw).toLowerCase() === String(CG.show(actual)).toLowerCase() || (typeof actual === 'string' && raw === actual);
     const finishSolve = (what) => {
       answered = true; $('#codeCard').classList.remove('locked');
-      done[ex.id] = 1; save(); if (CG.track) CG.track('puzzle_solved', { id: ex.id, stars: 1 });
+      const repeat = !!done[ex.id];
+      done[ex.id] = 1; save();
+      CG.track('puzzle_solved', { id: ex.id, stars: 1, repeat, helped: pr.helped || pr.tried || pr.freshRound > 0 });
       draw(`<span class="ok">Right. ${esc(what)}</span>`);
       fillSelect(); reloadRead(); api.play();
     };

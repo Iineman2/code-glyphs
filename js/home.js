@@ -6,10 +6,6 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  // Optional usage events. Nothing leaves the page unless window.CG_TRACK is set to a function by the host page.
-  CG.events = [];
-  CG.track = (name, data) => { const e = Object.assign({ name, at: Date.now() }, data || {}); CG.events.push(e); try { if (typeof window.CG_TRACK === 'function') window.CG_TRACK(e); } catch (err) { /* never break the editor */ } };
-
   const SITE = window.CG_SITE || {};
   const HERO = 'function collatz(n) {\n  let steps = 0;\n  while (n !== 1) {\n    if (n % 2 === 0) {\n      n = n / 2;\n    } else {\n      n = 3 * n + 1;\n    }\n    steps += 1;\n  }\n  return steps;\n}\n';
   function show(note) {   // note: a line shown at the top, e.g. why a share link could not be opened
@@ -53,10 +49,7 @@
     el.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => CG.practice.open(+b.dataset.p); });
   }
   function hide() { $('#home').hidden = true; }
-  // The page opens on Home unless its address asks for something of ours: a lesson, a puzzle, a bank puzzle or an example. Anything else
-  // in the address changes nothing: itch.io adds ?v=… to the page it embeds, and links from elsewhere add ?utm_source=… or ?fbclid=….
-  // ?embed=1 (a page shown inside another site's frame) never shows Home either.
-  // ?make=1 opens Make puzzle instead (player.js).
+  // Campaign and cache parameters alone still open Home.
   const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex', 'pz', 'daily'].some((k) => q.has(k)) || q.get('embed') === '1' || q.get('make') === '1'; };
   CG.home = { show, hide, asked };
   $('#homeBtn').onclick = show;
@@ -79,8 +72,6 @@
       localStorage.setItem(K, JSON.stringify({ v: 1, days: days.slice(0, 1).concat(days.slice(1).slice(-399)), d7: d7 ? 1 : 0 }));
     }
   } catch (e) { /* no storage: nothing is counted */ }
-  // A share link (#s=…) is opened by share.js, which loads next: it shows the shape, or, if the link cannot be opened and
-  // nothing else was asked for, Home with the reason. Home is not put up first only to be taken away again.
-  // An exercise link (#e=…) is opened the same way, by player.js.
+  // Defer shared shapes and exercises to share.js and player.js.
   if (!asked() && !/^#[se]=/.test(location.hash)) show(SITE.counterToggled ? 'Counting is now ' + SITE.counterToggled + ' for this site in this browser.' + (SITE.counterToggled === 'off' ? ' Frames of it on other sites follow your browser\'s Do Not Track or Global Privacy Control setting instead.' : '') : '');
 })();

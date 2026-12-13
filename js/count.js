@@ -18,8 +18,7 @@
   const itch = /(?:^|\.)itch\.zone$/i.test(here.hostname);
   let source = itch ? 'itch-embed' : taggedSource(here);
   try {
-    // The static pricing page has no scripts. Read only an allowlisted source
-    // from the same site's pricing URL when someone follows its unlock link.
+    // Pricing links can carry an allowlisted source.
     const ref = document.referrer && new URL(document.referrer);
     if (!source && ref && ref.origin === here.origin && ref.pathname.endsWith('/pricing.html')) source = taggedSource(ref);
     if (!source && ref && ref.origin === 'https://iineman2.itch.io') source = 'itch';
@@ -40,8 +39,20 @@
   const seen = new Set(), queue = []; let ready = false;
   const send = (e) => { try { window.goatcounter.count({ path: e.name + (e.id ? '-' + e.id : ''), title: e.name, event: true, referrer: '' }); } catch (err) { /* counting must never break the page */ } };
   const count = (e) => { if (ready) send(e); else if (queue.length < 200) queue.push(e); };
+  const content = here.searchParams.get('utm_content');
+  const placement = /^(s0[1-5]|yt0[12])$/.test(content) ? content : 'shared';
+  const path = ['puzzle_open', 'puzzle_solved', 'teaser_open', 'sample_attempt', 'unlock_offer', 'checkout_open'];
+  let stage = 0;
+  function starter(e) {
+    if (taggedSource(here) !== 'shorts' || here.searchParams.get('p') !== 'r1' || e.repeat || itch) return;
+    if (e.name !== path[stage] || (stage < 2 && e.id !== 'r1')) return;
+    if ((stage === 2 || stage === 3) && e.id !== 'P-s7ar6l') return;
+    const step = ['open', e.helped ? 'helped' : 'solo', 'sample', 'attempt', 'offer', 'checkout'][stage++];
+    count({ name: 'starter_' + step, id: placement });
+  }
   window.CG_TRACK = (e) => {
     count(e);
+    starter(e);
     const step = steps[e.name];
     if (typeof step === 'string' && !seen.has(step)) {
       seen.add(step);
