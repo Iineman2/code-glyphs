@@ -975,7 +975,7 @@
       }
     }
     if (pz.id === 'r1') {
-      return `n is ${args[0]}, so ${args[0]} + ${args[0]} = ${CG.show(ans)}, and the exit carries ${CG.show(ans)}.`;
+      return `${args[0]} + ${args[0]} = ${CG.show(ans)}`;
     }
     if (pz.ask === 'turns') {
       return `It goes round ${ans} ${ans === 1 ? 'time' : 'times'}.`;
@@ -1167,6 +1167,25 @@
   }
   function wireCourseRead(ctx) {
     const { ex, st, card, draw, reload, ans, answered } = ctx;
+    if (ex.id === 'r1') {
+      const input = $('#pAnswer');
+      if (input) {
+        input.inputMode = 'numeric';
+        input.enterKeyHint = 'done';
+        input.autocomplete = 'off';
+        input.parentElement.hidden = answered;
+      }
+      if (answered) {
+        card.querySelector('.ptitle').textContent = 'You doubled it.';
+        $('#pNext').textContent = 'Build your own →';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.id = 'pAgain';
+        retry.textContent = 'Try another number';
+        retry.onclick = () => freshRound();
+        card.querySelector('.nextRow').prepend(retry);
+      }
+    }
     const on = (s, f) => { const el = $(s); if (el) el.onclick = f; };
     syncReference();
     card.querySelector('.referenceLink')?.addEventListener('click', () => { st.helped = true; });
@@ -1192,16 +1211,18 @@
       draw(`<span class="hintline">Answer: <b>${esc(shown)}</b>. ${esc(explain(ex, st.curArgs || ex.args, actual))}</span>${freshBtn}`);
       reload();
     });
-    on('#pFresh', () => {
+    function freshRound() {
       const next = freshInput(ex, st.curArgs || ex.args, ans(), st.freshRound);
       if (!next) return;
+      ctx.again();
       st.curArgs = next.args; st.freshRound++; st.revealed = st.tried = false; st.lastTyped = '';
       $('#codeCard').classList.add('locked');
       CG.api.clear(); setCaption(''); setTraceControls(null);
       reload();
       draw('', { keepFocus: true });
       focusLater('#pAnswer');
-    });
+    }
+    on('#pFresh', freshRound);
   }
 
   function upgradeCourseRead(ctx) {
@@ -1239,15 +1260,84 @@
   function inletHeading(value, total, earned) {
     return `<div class="cardhead predictMeta"><span>Predict</span><span class="hint">1 / ${total}</span>${earned ? '<span class="stars">' + earned + '</span>' : ''}</div>`
       + '<h1 class="ptitle" tabindex="-1">What comes out?</h1>'
-      + `<div class="inletValue task"><span>Input</span><code>n = ${esc(value)}</code></div>`;
+      + `<div class="inletValue task">${markChip('n')}<code>= ${esc(value)}</code><span>Same mark, same number</span></div>`;
+  }
+
+  // The first build uses the editor's real palette, including its undo stack and draft.
+  function guideBuild(refresh) {
+    const st = CG.api.st, guide = $('#boardGuide');
+    if (CG.embed || !guide || root.dataset.puzzle !== 'build' || st.ctx !== 'p:b1') return;
+    const fn = st.program.functions[st.fi], body = fn.body.body;
+    const card = $('#practiceCard');
+    if (refresh && card.querySelector('.sumGoal')) $('#pResult').replaceChildren();
+    if ($('#pReset') && card.querySelector('[data-edit-shape]') && !card.querySelector('.sumGoal')) {
+      const title = card.querySelector('.ptitle');
+      title.classList.add('sumGoal');
+      title.firstChild.textContent = 'Build a + b';
+      const task = card.querySelector('.task');
+      task.textContent = 'For 2 and 3, the exit should give 5.';
+      const hint = $('#pHint');
+      const info = card.querySelector('.caseDetails');
+      if (hint && info) {
+        hint.onclick = () => {
+          const result = $('#pResult');
+          result.replaceChildren(...Array.from(info.children).slice(1).map(e => e.cloneNode(true)));
+          revealResult(result);
+        };
+        info.hidden = true;
+      }
+      const edit = card.querySelector('[data-edit-shape]');
+      edit.textContent = 'Focus board ↓';
+      edit.classList.remove('primary');
+      const nav = card.querySelector('.nav,.nextRow');
+      if (nav && hint) nav.insertBefore(hint.parentElement, nav.lastElementChild);
+    }
+    const exit = body.length === 1 && body[0].type === 'Return' && body[0].value;
+    const needsFocus = guide.contains(document.activeElement);
+    const exitTool = [...document.querySelectorAll('#strokes button')].find(b => b.title.startsWith('Exit:'));
+    const choices = [];
+    const add = (name, src) => { if (src) choices.push([name, src]); };
+    let cue = 'Use the pieces below to make a + b.';
+    if (fn.name === 'sum' && !body.length) {
+      cue = 'Start with an exit.';
+      add('Place exit', exitTool);
+    } else if (exit && CG.hasHole(fn)) {
+      if (exit.type === 'Hole') {
+        cue = 'Which sign adds?';
+        for (const op of ['+', '-', '*']) add(CG.SYM[op] || op, $('#ops button[title="' + op + '"]'));
+      } else {
+        cue = 'Fill the glowing socket.';
+        for (const b of document.querySelectorAll('#vars button')) add(b.title, b);
+      }
+    } else if (body.length && !CG.hasHole(fn)) {
+      cue = 'Will it work for every pair?';
+      add('Check shape', $('#pCheck'));
+    }
+    guide.replaceChildren();
+    const label = document.createElement('span');
+    label.textContent = cue;
+    guide.append(label);
+    for (const [name, src] of choices) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      if (src.closest('#vars')) button.innerHTML = markChip(name);
+      else button.textContent = name;
+      button.onclick = () => {
+        src.click();
+        if (src.id === 'pCheck') revealResult($('#pResult'));
+      };
+      guide.append(button);
+    }
+    if (needsFocus) guide.querySelector('button')?.focus({ preventScroll: true });
   }
 
   CG.predict = {
-    inletHeading,
+    inletHeading, guideBuild,
     indexedHtml, taskText, workedExampleHtml, applyExampleSpots, clearSpots,
     missHint, explain, freshInput, setCaption, setTraceControls, setExpanded,
     syncLegend, syncBoard, syncToolOrder, onViewChange, focusRegion, revealResult, focusLater,
     isExtremePos, wireExample, wireCourseRead, upgradeCourseRead, courseCheckRead,
   };
   CG.puzzleMotion = clear;
+  guideBuild();
 })();

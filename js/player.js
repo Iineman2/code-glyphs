@@ -218,7 +218,7 @@
     } finally { opening = false; }
     if (CG.track) CG.track('open_bank', { id });
     if (CG.bank.isTeaser(id)) {
-      if (CG.track) CG.track('teaser_open', { id });
+      if (CG.track) CG.track('teaser_open', { id, repeat: !!bz.lastStars });
     } else if (CG.bank.prefetch) CG.bank.prefetch(pz.tier);
     return pz;
   }
@@ -249,12 +249,12 @@
     const L = CG.bank.entries(), i = L.findIndex((q) => q.id === bz.id), q = L[i + d];
     if (q) openBank(q.id).catch(bankError);
   }
-  function solved(n, msg) { keep('z:' + bz.pz.id, n); markSolved(bz.pz.id); if (CG.track) CG.track('bank_solved', { id: bz.pz.id, stars: n }); return msg; }
-  // solved bank puzzles, for the ticks in the puzzle bank: cg_solved_v1 = [id, ...] (anything unreadable starts again)
+  function solved(n, msg) { keep('z:' + bz.pz.id, n); markSolved(bz.pz.id); CG.home?.dailyDone?.(bz.id); if (CG.track) CG.track('bank_solved', { id: bz.pz.id, stars: n }); return msg; }
+  // Bank completion ticks.
   const SOLVED = 'cg_solved_v1';
   function solvedIds() { try { const a = JSON.parse(localStorage.getItem(SOLVED) || '[]'); return new Set(Array.isArray(a) ? a.filter((x) => typeof x === 'string' && PZ.test(x)) : []); } catch (e) { return new Set(); } }
   function markSolved(id) { try { const s = solvedIds(); if (!s.has(id)) { s.add(id); localStorage.setItem(SOLVED, JSON.stringify([...s].slice(-2000))); } } catch (e) { /* the solve still counts on screen */ } }
-  // ---- a locked puzzle (tiers 3-10 on the public site): its title, tier and mode, the unlock, and a way into a free one
+  // Locked puzzle and free alternatives.
   const MODE = { P: 'Predict', F: 'Fix', B: 'Build' };
   const DEFAULT_SITE = 'https://iineman2.github.io/code-glyphs/', DEFAULT_EMAIL = 'aryasingh080202@gmail.com';
   function isItchHost(h) { return /(?:^|\.)itch\.zone$/i.test(String(h || '')); }
@@ -319,10 +319,11 @@
     if (CG.track) { CG.track('open_locked', { id: rec.id }); CG.track('unlock_offer'); }
     api.say('This puzzle is in the paid tiers. Tiers 1–2 are free.');
   }
-  function checkBank() {
+  function checkBank(attempt) {
     if (!bz) return;
     if (!api.ready()) { drawBank('<span class="bad">The JavaScript pane has a mistake, so the shape is not what is written there. Fix it first, then check again.</span>'); return; }
     const r = CG.practice.checkProgram(bz.pz, st.program);
+    if (CG.gen(st.program) !== bz.gen) attempt?.(r.ok);
     if (r.ok) {
       solved(r.stars);
       const score = r.par ? `<div class="score"><span class="stars">${stars(r.stars)}</span><span class="dimstars">${'★'.repeat(3 - r.stars)}</span> Your shape: <b class="${r.pieces <= r.par.p ? 'ok' : ''}">${r.pieces} pieces</b> (par ${r.par.p}), <b class="${r.steps <= r.par.s ? 'ok' : ''}">${r.steps} steps</b> (par ${r.par.s}).</div>` : '';
@@ -334,8 +335,7 @@
   }
   // Predict answer & gate-call handlers live in js/bank-view.js.
 
-  // atStart: the page was opened with this address. ?l= and ?p= waited (lessons.js, practice.js): they go ahead only if
-  // the link cannot be opened.
+  // Fall back to ?l or ?p if the shared link fails.
   function openFromHash(atStart) {
     const got = X.decode(location.hash);
     if (!got) return;
@@ -385,7 +385,7 @@
   }
   CG.puzzleView.fade = () => fetchJs('js/puzzle-motion.js', () => CG.puzzleMotion, 'Puzzle effects').catch(() => {});
   if (document.documentElement.dataset.puzzle && document.documentElement.dataset.puzzle !== 'locked') CG.puzzleView.fade().then(() => CG.puzzleView.onFade?.());
-  // When it arrives, js/maker.js puts the real CG.maker in place of this stand-in and takes the button over itself.
+  // maker.js replaces the stub.
   if (!CG.maker && $('#makerBtn')) {
     const load = () => fetchJs('js/maker.js', () => (CG.maker && CG.maker !== lazy ? CG.maker : null), 'Make puzzle');
     let asked = null;    // presses made while it loads open the dialog once

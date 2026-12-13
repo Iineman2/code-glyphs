@@ -163,11 +163,7 @@
     }
     return false;
   }
-  // A result that holds itself (a list put inside itself, an object with a part that is the object), or one nested deeper
-  // than 200 or bigger than 100,000 parts, can never equal an answer, and comparing it as text would throw (a circle, or a
-  // stack overflow). It is named here, walked without recursion: '' (fine), 'circle', 'deep' or 'big'. Every value met on the
-  // walk is a part: the result itself, each list or object in it, and each number, text, yes/no or empty in them (a part
-  // shared by two places, with no circle, is fine and counts once for each place it is met).
+  // Iterative path check before comparing results: reject cycles, depth >200 or >100k parts. Shared values count per occurrence.
   function tangled(v) {
     if (!v || typeof v !== 'object') return '';
     const on = new WeakSet(), todo = [[v, 0, false]]; let parts = 1;
@@ -387,9 +383,9 @@
       + `<details class="caseDetails"><summary>Help</summary><p class="teach">${esc(ex.teach)}</p>`
       + (par ? `<p class="parline">Three stars: solve it with at most ${par.p} pieces and ${par.s} steps.</p>` : '') + '</details>';
     if (!read) h += '<div class="prow secondary"><button id="pHint">Hint</button><button id="pReset">Start over</button></div>';
-    const hasNext = cur < EX.length - 1, solved = (done[ex.id] || answered) && hasNext;
+    const hasNext = cur < EX.length - 1, solved = (PR ? answered : done[ex.id]) && hasNext;
     h += `<div class="prow ${solved ? 'nextRow' : 'nav'}"><button id="pPrev"${cur ? '' : ' disabled'}>‹ Previous</button><button id="pNext"${solved ? ' class="primary"' : ''}${hasNext ? '' : ' disabled'}>Next ›</button></div>`;
-    if (!CG.embed && done[ex.id] && window.CG_SITE?.sampler && (ex.id === 'r1' || (Object.keys(done).length >= 2 && !CG.bank?.canUnlock?.()))) {
+    if (!CG.embed && (PR ? answered : done[ex.id]) && window.CG_SITE?.sampler && (ex.id === 'r1' || (Object.keys(done).length >= 2 && !CG.bank?.canUnlock?.()))) {
       h += `<div class="prow afterSecondary"><button id="pSample">${ex.id === 'r1' ? 'Try a harder puzzle' : 'Try a hard puzzle →'}</button></div>`;
     }
     renderCard(card, h);
@@ -399,12 +395,13 @@
     const chk = $('#pCheck'); if (chk) chk.onclick = read ? checkRead : checkBuild;
     if (read) {
       const a = $('#pAnswer'); if (a) a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') checkRead(); };
-      if (PR) PR.wireCourseRead({ ex, st: pr, card, draw, reload: reloadRead, ans: () => currentReadAns(ex), answered });
+      if (PR) PR.wireCourseRead({ ex, st: pr, card, draw, reload: reloadRead, ans: () => currentReadAns(ex), answered, again: () => answered = false });
     } else {
       $('#pHint').onclick = () => { $('#pResult').innerHTML = `<span class="hintline">${esc(ex.hint)}</span>`; };
       $('#pReset').onclick = () => open(cur, true);
     }
     const w = $('#pWatch'); if (w) w.onclick = () => api.watch(ex.fn, failed);
+    if (!read) CG.predict?.guideBuild();
     if (result && !CG.embed && !opts?.keepFocus) (PR ? PR.revealResult : (e) => e?.focus({ preventScroll: true }))($('#pResult'));
   }
   function reloadRead() {
@@ -415,11 +412,12 @@
   function checkRead() {
     if (answered || (pr && pr.revealed)) return;
     const ex = EX[cur], inp = $('#pAnswer'), raw = inp ? inp.value.trim() : '';
-    if (!raw) return;
+    if (!raw) { inp?.focus(); return; }
     pr.lastTyped = raw;
     const actual = currentReadAns(ex), PR = !CG.embed && CG.predict;
     let mine; try { mine = CG.value(raw); } catch (e) { mine = raw; }
     const right = CG.same(mine, actual) || String(raw).toLowerCase() === String(CG.show(actual)).toLowerCase() || (typeof actual === 'string' && raw === actual);
+    CG.track('puzzle_attempt', { id: ex.id, right, helped: !!(pr.helped || pr.tried || pr.freshRound) });
     const finishSolve = (what) => {
       answered = true; $('#codeCard').classList.remove('locked');
       const repeat = !!done[ex.id];
@@ -438,6 +436,7 @@
   function checkBuild() {
     if (!api.ready()) { draw('<span class="bad">The JavaScript pane has a mistake, so the shape is not what is written there. Fix it first, then check again.</span>'); return; }
     const ex = EX[cur], r = checkProgram(ex, st.program);
+    if (CG.gen(st.program) !== CG.gen(CG.parse(ex.src || blank(ex.fn, ex.params)))) CG.track('puzzle_attempt', { id: ex.id, right: r.ok });
     if (r.ok) {
       done[ex.id] = Math.max(done[ex.id] || 0, r.stars); save();
       if (CG.track) CG.track('puzzle_solved', { id: ex.id, stars: r.stars, pieces: r.pieces, steps: r.steps });
@@ -451,8 +450,7 @@
   $('#practice').onchange = (e) => open(+e.target.value);
   $('#examples').addEventListener('change', () => open(-1));
   $('#codeCard .cardhead').addEventListener('click', () => { const c = $('#codeCard'); if (c.classList.contains('locked')) { api.say('The JavaScript stays hidden until you have answered.'); return; } c.classList.toggle('shut'); });
-  // A reading puzzle's shape is its question. Until the puzzle is solved it is not shared, even after a wrong answer, and
-  // even after the puzzle card is closed while its shape is still on screen (another shape opened replaces it).
+  // The question remains unshareable after closing the card until solved or replaced.
   api.shareLock = () => {
     const id = st.from && st.from.read;
     if (!id || done[id]) return '';
@@ -461,8 +459,7 @@
   };
   fillSelect();
   CG.practice.open = open; CG.practice.progress = () => done;
-  // ?p= opens a puzzle, unless the address also holds a share link: that is opened first (share.js), and only if it cannot
-  // be opened does the usual start, this included, go ahead
+  // A valid share link takes precedence.
   const want = new URLSearchParams(location.search).get('p');
   CG.practice.boot = () => { if (want != null) open(Math.max(0, EX.findIndex((x) => x.id === want))); };
   if (!/^#[se]=/.test(location.hash)) CG.practice.boot();

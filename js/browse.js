@@ -51,7 +51,7 @@
     }
     const open = CG.bank.tiers().filter((t) => !t.locked).map((t) => t.tier);
     if (!open.includes(tier)) tier = open[0] || 1;
-    await draw(!!o.samples);
+    await draw(!!o.samples, !!(o.offer || o.key));
     if (currentVisit !== visit) return;
     const f = (keyOpen && o.key && $('#bwKey')) || (o.offer && ($('#bwBuy') || $('#bwItch'))) || $('#bwHead');
     if (f) f.focus();
@@ -60,7 +60,7 @@
   }
   function hide() { visit++; box.hidden = true; box.innerHTML = ''; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) try { lastFocus.focus(); } catch (e) { /* gone */ } }
 
-  async function draw(samplesOpen = !!box.querySelector('.bwsamples[open]')) {
+  async function draw(samplesOpen = !!box.querySelector('.bwsamples[open]'), offerFirst = false) {
     const my = ++seq, T = CG.bank.tiers(), open = T.filter((t) => !t.locked), shut = T.filter((t) => t.locked), all = T.reduce((a, t) => a + t.n, 0);
     // the titles of an open tier live in its chunk: load it first (once; from memory after that)
     try { await CG.bank.loadChunk(tier); } catch (e) { note = 'Tier ' + tier + ' could not be loaded. Try again in a moment.'; }
@@ -89,14 +89,15 @@
       + (L.length ? '' : '<p class="bwnote">No puzzles here.</p>') + `</div>`;
     if (shut.length) {
       const itch = P.isItch && P.isItch(), cohort = P.cohortHtml ? P.cohortHtml() : '';
+      const benefits = `${samples ? 99 : 100} more puzzles without names, plus harder Fix and Build challenges. No subscription. 14-day refund if you open fewer than 3 paid tiers.`;
       h += `<h3>${span(shut)} · ${num(nShut - samples)} locked${samples ? ' · ' + samples + ' free samples' : ''}</h3><div class="bwtiers">`
         + shut.map((t) => `<div class="bwtier"><b>Tier ${t.tier}</b><span>${t.n} puzzles · ${t.modes.P} Predict, ${t.modes.F} Fix, ${t.modes.B} Build</span><em>${t.sample.map(esc).join(' · ')}</em></div>`).join('') + `</div>`;
       if (itch) {
         const dest = P.itchDestination('unlock=1'), host = P.siteLabel(dest);
-        h += `<div class="bwunlock"><p>${span(shut)} take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. Unlocking and redeeming license keys happen on <b>${esc(host)}</b> (itch.io shares browser storage across games, so keys are never stored inside this frame).</p>`
+        h += `<div class="bwunlock"><p>${benefits}</p><p>${num(nShut - samples)} more puzzles · $15 once. Redeem keys on <b>${esc(host)}</b> to keep them out of shared itch.io storage.</p>`
           + `<div class="prow"><a id="bwItch" class="btn primary" href="${esc(dest)}" target="_blank" rel="noopener">Unlock or redeem on ${esc(host)} ↗</a></div>${cohort}<div id="bwMsg" role="status"></div></div>`;
       } else {
-        h += `<div class="bwunlock"><p>${span(shut)} take the help away: 100 puzzles with the names hidden, fixes with two bugs at once, binary search, bracket matching, and grouping records. $15 once: no account, no subscription, 14-day refund. ${span(open)} stay${open.length > 1 ? '' : 's'} free.</p>`
+        h += `<div class="bwunlock"><p>${benefits}</p>`
           + `<div class="prow"><button id="bwBuy" class="primary">Unlock ${span(shut)} (${num(nShut - samples)} puzzles) — $15 once</button><button id="bwKeyToggle" aria-expanded="${keyOpen}" aria-controls="bwKeyRow">Have a license key?</button></div>`
           + `<div id="bwKeyRow"${keyOpen ? '' : ' hidden'} class="prow"><label for="bwKey">License key</label><input type="text" id="bwKey" spellcheck="false" autocomplete="off" maxlength="128" placeholder="the key from your receipt" value="${esc(CG.bank.unlock().key || '')}"><button id="bwKeySave">Save key</button></div>`
           + `${cohort}<div id="bwMsg" role="status"></div></div>`;
@@ -105,6 +106,12 @@
     h += '</div>';
     box.innerHTML = h; note = '';
     box.setAttribute('aria-labelledby', 'bwHead');
+    // A direct purchase or redemption request should not land under a long puzzle list.
+    if (offerFirst && shut.length) {
+      $('#bwHead').after(box.querySelector('.bwunlock'));
+      $('#bwUnlockLink').hidden = true;
+      box.scrollTop = 0;
+    }
     $('#bwClose').onclick = hide;
     box.querySelectorAll('[data-tier]').forEach((b) => { b.onclick = () => { tier = +b.dataset.tier; draw().then(() => focusOn('[data-tier="' + tier + '"]')); }; });
     box.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; draw().then(() => focusOn('[data-mode="' + mode + '"]')); }; });

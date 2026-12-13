@@ -120,9 +120,14 @@
     if (o.after) o.after();
     if (st.sel && !st.idx.has(st.sel) && !/:p\d+$/.test(st.sel)) st.sel = null;
     if (st.cur && !st.idx.has(st.cur.b)) st.cur = null;
+    // Drafts and undo snapshots preserve the program but have no cursor.
+    if (!CG.embed && st.ctx === 'p:b1' && !st.sel && !st.cur) {
+      const stmt = fn().body.body.find(firstHole);
+      if (stmt) focusStmt(stmt.id);
+    }
     // An unfinished JavaScript edit is only replaced when the shape itself changes, never by a view change.
     if (!o.fromCode && !(st.codeBad && o.keepDraft)) { $('#code').value = CG.gen(st.program); codeMsg('', true); st.codeBad = false; }
-    render(o.keepView); palette(); lexicon(); runPanel();
+    render(o.keepView); palette(); lexicon(); runPanel(); CG.predict?.guideBuild(true);
   }
   // ex: { src, inputs, open, ctx, shared, from }. shared: opened from a link, so nothing saved for ctx is applied to it and
   // nothing is written for it until the learner changes it. from: where the shape came from (a reading puzzle), for Share.
@@ -741,7 +746,7 @@
     return true;
   }
   function watch(name, args) { if (args && showCase(name, args)) play(); }
-  CG.api = { st, say, runPanel, runLock: null, shareLock: null, hold: null, resume, clear: () => stopRun(true), playing: () => st.token != null || st.hold != null, onClear: null, onFinish: null, onStep: null, padBottom: 0, onChange: null, fit, applyView, apply, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
+  CG.api = { st, say, runPanel, runLock: null, shareLock: null, hold: null, resume, clear: () => stopRun(true), playing: () => st.token != null || st.hold != null, onClear: null, onFinish: null, onStep: null, padBottom: 0, onChange: null, fit, applyView, apply, work, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
     load: (src, inputs, open, ctx, how) => load(Object.assign({}, how || {}, { src, inputs: inputs || {}, open, ctx })), flush: flushCode, addStroke, putValue, opClick, play, step, del, undo, examples: EXAMPLES, select: (id) => { st.sel = id; st.cur = null; paintSel(); }, cursor: (b, i) => { st.cur = { b, i }; st.sel = null; paintSel(); }, prepare };
   init();
 })();
