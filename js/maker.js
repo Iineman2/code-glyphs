@@ -50,6 +50,41 @@
   }
   CG.makerCheck = { norm, leaked };   // needs no page: the tests call these directly
   if (typeof document === 'undefined' || !document.querySelector || !CG.api || !CG.exercise || !CG.practice) return;
+  const makerStyle = document.createElement('style');
+  makerStyle.textContent = `
+.mkbox { position: relative; max-width: 760px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px 18px; }
+.mkbox h2 { font-size: 17px; margin: 0 30px 4px 0; }
+#mkClose { position: absolute; right: 12px; top: 10px; border: 0; background: none; color: var(--dim); font-size: 20px; }
+.mknote { color: var(--dim); margin: 4px 0 10px; }
+.mknote a { color: var(--val); }
+.mkgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.mkgrid label, #mkOut label { display: flex; flex-direction: column; gap: 3px; color: var(--dim); font-size: 12px; min-width: 0; }
+.mkgrid .wide, #mkOut .wide { grid-column: 1 / -1; }
+.mkgrid textarea, #mkOut textarea { background: #0c1020; border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px; color: var(--text); resize: vertical; min-width: 0; }
+#mkStarter, #mkEmbed, #mkLink { font: 12px Consolas, monospace; }
+.mkopts { display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.mkopts .chk { flex-direction: row; }
+.hint { opacity: .8; }
+.mkcasehead { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); font-weight: 600; margin: 14px 0 6px; }
+.mkcasehead .hint { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+.mkscroll { overflow-x: auto; }
+#mkCases { border-collapse: collapse; width: 100%; }
+#mkCases th { text-align: left; font: 11px Consolas, monospace; color: var(--dim); padding: 2px 4px; }
+#mkCases td { padding: 2px 4px; }
+#mkCases .mkIn { width: 100%; min-width: 70px; font: 12px Consolas, monospace; }
+#mkCases .mkOut { font: 12px Consolas, monospace; color: var(--val); white-space: nowrap; }
+#mkCases .mkDel { padding: 2px 8px; }
+#mkIssues { color: var(--bad); margin: 10px 0 0; padding-left: 18px; }
+#mkIssues:empty { display: none; }
+#mkOut { margin-top: 12px; display: grid; gap: 8px; }
+#mkOut[hidden] { display: none; }
+.mkrow { display: flex; gap: 6px; align-items: flex-start; }
+.mkrow input, .mkrow textarea { flex: 1; min-width: 0; }
+.mkrow button { flex: none; }
+@media (max-width: 600px) { .mkgrid { grid-template-columns: 1fr; } .mkrow { flex-direction: column; align-items: stretch; } .mkbox { padding: 14px 12px; } }
+
+`;
+  document.head.appendChild(makerStyle);
   const $ = (s) => document.querySelector(s), api = CG.api, st = api.st, X = CG.exercise, L = X.LIMITS;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const MIN_CASES = 2, MAX_CASES = 6, MAX_STEPS = 20000, HEIGHT = 680;

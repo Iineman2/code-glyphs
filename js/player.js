@@ -370,68 +370,8 @@
     for (const a of [attr, mk]) if (a) for (const ev of ['pointerdown', 'focus', 'click']) a.addEventListener(ev, point);
     point();
   }
-  // Share in-flight lazy scripts and retry failed loads.
-  const fetching = {};
-  function fetchJs(src, ready, name) {
-    if (ready()) return Promise.resolve(ready());
-    return fetching[src] || (fetching[src] = new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      const failed = (why) => { s.remove(); delete fetching[src]; reject(new Error(why)); };
-      s.src = src; s.async = true; s.dataset.lazy = src.slice(3, -3);
-      s.onload = () => { if (ready()) { delete fetching[src]; resolve(ready()); } else failed(name + ' did not start'); };
-      s.onerror = () => failed(name + ' could not be loaded');
-      document.head.appendChild(s);
-    }));
-  }
-  CG.puzzleView.fade = () => fetchJs('js/puzzle-motion.js', () => CG.puzzleMotion, 'Puzzle effects').catch(() => {});
+  const fetchJs = CG.puzzleView.fetchJs;
   if (document.documentElement.dataset.puzzle && document.documentElement.dataset.puzzle !== 'locked') CG.puzzleView.fade().then(() => CG.puzzleView.onFade?.());
-  // maker.js replaces the stub.
-  if (!CG.maker && $('#makerBtn')) {
-    const load = () => fetchJs('js/maker.js', () => (CG.maker && CG.maker !== lazy ? CG.maker : null), 'Make puzzle');
-    let asked = null;    // presses made while it loads open the dialog once
-    const lazy = {
-      show: () => asked || (asked = load().then((m) => { asked = null; m.show(); }, (e) => { asked = null; api.say(e.message + '. Try again.'); })),
-      hide: () => {},
-      build: () => load().then((m) => m.build()),
-      load, last: null,
-    };
-    CG.maker = lazy;
-    $('#makerBtn').onclick = () => { lazy.show(); };
-  }
-  // Keep the stub's unlock storage in sync with bank.js so a key can be saved before it loads.
-  if (!CG.bank) {
-    const stub = {}, real = () => fetchJs('js/bank.js', () => (CG.bank && CG.bank !== stub ? CG.bank : null), 'The puzzle bank');
-    for (const k of ['ready', 'loadIndex', 'load', 'loadChunk', 'get']) stub[k] = (...a) => real().then((b) => b[k](...a));
-    stub.upgrade = (...a) => (isItch() ? Promise.reject(new Error('locked')) : real().then((b) => b.upgrade(...a)));
-    for (const k of ['peek', 'meta', 'title', 'toPuzzle', 'answer', 'stops', 'daily']) stub[k] = () => null;
-    for (const k of ['entries', 'list', 'tiers']) stub[k] = () => [];
-    for (const k of ['prefetch', 'locked']) stub[k] = () => false;
-    const UKEY = 'cg_unlock_v1', plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;
-    const keyOk = (k) => typeof k === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/.test(k);
-    const baseOk = (u) => {
-      if (typeof u !== 'string' || !u) return null;
-      try {
-        const x = new URL(u, location.href), p = x.protocol, h = x.hostname;
-        if (x.username || x.password || x.search || x.hash) return null;
-        if (!(p === 'https:' || (p === 'http:' && (h === 'localhost' || h === '127.0.0.1')))) return null;
-        return x.href.replace(/\/?$/, '/');
-      } catch (e) { return null; }
-    };
-    const saved = () => { if (isItch()) return {}; try { const o = JSON.parse(localStorage.getItem(UKEY) || 'null'); return plain(o) ? o : {}; } catch (e) { return {}; } };
-    const unlock = () => { if (isItch()) return { key: null, base: null }; const o = saved(); return { key: keyOk(o.key) ? o.key : null, base: baseOk(o.base) || baseOk((window.CG_SITE || {}).paidBase) || null }; };
-    stub.setUnlock = (o) => {
-      if (isItch()) return false;
-      o = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; const s = saved(), n = {};
-      if (o.key != null && !keyOk(o.key)) return false;
-      if (o.baseUrl != null && !baseOk(o.baseUrl)) return false;
-      const k = 'key' in o ? o.key : s.key, b = 'baseUrl' in o ? (o.baseUrl == null ? null : baseOk(o.baseUrl)) : s.base;
-      if (keyOk(k)) n.key = k; if (baseOk(b)) n.base = baseOk(b);
-      try { if (n.key || n.base) localStorage.setItem(UKEY, JSON.stringify(n)); else localStorage.removeItem(UKEY); } catch (e) { return false; }
-      return true;
-    };
-    stub.unlock = unlock; stub.keyOk = keyOk; stub.canUnlock = () => { const u = unlock(); return !!(u.key && u.base); };
-    stub.real = real; CG.bank = stub;
-  }
   const loadBrowse = () => fetchJs('js/browse.js', () => CG.browse || null, 'The puzzle bank panel');
   CG.loadCatalog = el => loadBrowse().then(b => b.catalog(el), e => { el.textContent = e.message; });
   CG.openBrowse = (o) => {

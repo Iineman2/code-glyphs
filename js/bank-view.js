@@ -101,6 +101,9 @@
     if (isRead) {
       h += CG.puzzleView.inlineBoard + answers(bz);
     } else {
+      if (!bz.nn && pz.cases.length && CG.WANT[pz.id]?.length) {
+        h += `<p class="samplePair"><code>${pz.cases[0].map(esc).join(', ')}</code> &rarr; <strong>${esc(CG.exercise.lit(CG.WANT[pz.id][0]))}</strong></p>`;
+      }
       h += `<div class="prow">${CG.puzzleView.editButton(pz.kind)}<button id="zCheck">Check my shape</button></div>`;
     }
     h += `<div id="zResult" role="status" tabindex="-1">${result || ''}</div>`;

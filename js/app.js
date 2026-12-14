@@ -127,14 +127,24 @@
     }
     // An unfinished JavaScript edit is only replaced when the shape itself changes, never by a view change.
     if (!o.fromCode && !(st.codeBad && o.keepDraft)) { $('#code').value = CG.gen(st.program); codeMsg('', true); st.codeBad = false; }
-    render(o.keepView); palette(); lexicon(); runPanel(); CG.predict?.guideBuild(true);
+    render(o.keepView);
+    if (!isRead()) palette();
+    if((isRead() || /^p:b[12]$/.test(st.ctx)) && st.program.functions.length===1) $('#lexicon').replaceChildren();
+    else lexicon();
+    if (!st.opening || !isRead()) runPanel();
+    else $('#inputs').replaceChildren();
+    if (!st.mounting) CG.predict?.guideBuild(true);
   }
   // ex: { src, inputs, open, ctx, shared, from }. shared: opened from a link, so nothing saved for ctx is applied to it and
   // nothing is written for it until the learner changes it. from: where the shape came from (a reading puzzle), for Share.
   function load(ex) {
     flushCode();   // typing still waiting belongs to what was open until now, and is kept there
     clearTimeout(codeTimer); codeTimer = null;
-    st.program = CG.parse(ex.src); CG.sigilReset(); CG.sigilPlan(CG.names(st.program));
+    // Preserve ids across repeat visits to the same untouched starting shape.
+    // Each visit owns a new mutable tree, including on undo and reset.
+    const frame = ex.mounting && st.opening;
+    st.program = frame?.tree ? JSON.parse(frame.tree) : CG.parse(ex.src);
+    if (frame && !frame.tree) frame.tree = JSON.stringify(st.program);
     st.inputs = {};   // Run values: a list of typed texts per shape; anything else (damaged saved work) is dropped
     const given = ex.inputs && typeof ex.inputs === 'object' ? ex.inputs : {};
     for (const k of Object.keys(given)) if (Array.isArray(given[k]) && given[k].every((x) => typeof x === 'string' || typeof x === 'number')) st.inputs[k] = given[k].map(String);
@@ -144,7 +154,8 @@
     st.prevIds = new Set(); st.ctx = ex.ctx || null; st.codeBad = false;
     st.fresh = !!ex.shared; st.from = ex.from || null;
     if (!fn().body.body.length) st.cur = { b: fn().body.id, i: 0 };
-    refresh({ keepView: !!ex.keepView });
+    st.mounting = !!ex.mounting;
+    try { refresh({ keepView: !!ex.keepView }); } finally { st.mounting = false; }
     const e = st.ctx && !ex.shared ? work()[st.ctx] : null;   // typing that did not parse when it was left
     if (e && typeof e === 'object' && typeof e.draft === 'string' && e.src === ex.src) {
       $('#code').value = e.draft;
@@ -170,6 +181,15 @@
 
   // ---------------------------------------------------------------- drawing
   function render(keepView) {
+    const frame = st.mounting && st.opening;
+    if (frame?.scene) {
+      st.scene = frame.scene;
+      st.nodeById = frame.nodes;
+      st.prevIds = frame.ids;
+      $('#scene').replaceChildren(frame.svg.cloneNode(true));
+      paintSel();
+      return;
+    }
     const f = fn(), fnByName = {}, minis = {};
     st.program.functions.forEach((x) => { fnByName[x.name] = x; });
     const S = (st.scene = CG.layout(f, { labels: st.labels, fnByName, res: CG.resolve(f) }));
@@ -182,6 +202,12 @@
     const ids = new Set();
     $('#scene').querySelectorAll('.nd').forEach((g) => { ids.add(g.dataset.id); if (st.prevIds.size && !st.prevIds.has(g.dataset.id)) g.classList.add('born'); });
     st.prevIds = ids;
+    if (frame) {
+      const svg = document.createDocumentFragment();
+      svg.append(...$('#scene').cloneNode(true).childNodes);
+      Object.assign(frame,{scene:S,nodes:st.nodeById,ids,svg});
+    }
+    if (st.mounting) { paintSel(); return; }
     const b = S.box, v = st.view;
     const chh = $('#canvas').clientHeight || 600, hid = v ? coachPad(chh) * (v.h / chh) : 0;  // part of the view under the lesson coach
     if (keepView && v) applyView();
@@ -197,7 +223,8 @@
   }
   function fit() {
     const svg = $('#canvas'), cw = svg.clientWidth || 900, ch = svg.clientHeight || 600, raw = st.scene.box;
-    const b = isRead() ? { x: raw.x + 8, y: raw.y + 4, w: Math.max(80, raw.w - 46), h: Math.max(80, raw.h - 14) } : raw;
+    const bounds = !CG.embed && /^p:b[12]$/.test(st.ctx) && $('#scene').getBBox();
+    const b = bounds?.width ? {x:bounds.x-16,y:bounds.y-14,w:bounds.width+32,h:bounds.height+28} : isRead() ? { x: raw.x + 8, y: raw.y + 4, w: Math.max(80, raw.w - 46), h: Math.max(80, raw.h - 14) } : raw;
     const pad = coachPad(ch);   // room for the lesson coach at the bottom
     const s = Math.min(cw / b.w, (ch - pad) / b.h, st.ctx === 'p:b1' ? 2 : 1.5), w = cw / s, h = ch / s;
     st.fitW = w; st.userZoom = false; svg.classList.remove('zoomed');
@@ -219,6 +246,8 @@
     sc.querySelectorAll('.sel,.cur').forEach((x) => x.classList.remove('sel', 'cur'));
     if (st.sel) sc.querySelectorAll('.nd').forEach((g) => { if (g.dataset.id === st.sel || g.dataset.sel === st.sel) g.classList.add('sel'); });
     if (st.cur) { const g = sc.querySelector(`.ins[data-b="${st.cur.b}"][data-i="${st.cur.i}"]`); if (g) g.classList.add('cur'); }
+    if (isRead() || (st.opening && !fn().body.body.length)) return;
+    if (['b1','b2','f1'].includes(document.documentElement.dataset.course)) { palVars(); return; }
     inspector(); palVars();
     $('#stage').style.setProperty('--insp', $('#inspector').offsetHeight + 'px');
   }
@@ -271,8 +300,7 @@
     if (info && info.node.type === 'Binary') { commit(() => { info.node.op = op; }); return; }
     putValue((cur) => N('Binary', { op, left: cur || CG.hole(), right: CG.hole() }));
   }
-  function palette() {
-    const f = fn();
+  function initTools() {
     const strokes = [
       ['well', { kind: 'let', r: 15, name: null }, 'well', 'Well: make a new named value'],
       ['write', { kind: 'assign', r: 15, name: null, op: '=' }, 'write', 'Write: change what a well holds'],
@@ -286,7 +314,6 @@
     ];
     const S = $('#strokes'); S.innerHTML = '';
     strokes.forEach(([k, node, cap, tip]) => S.appendChild(tool(icon(node, 40, k === 'fork' ? '-20 -20 40 40' : undefined) , cap, () => addStroke(k), tip)));
-    palVars();
     const L = $('#lits'); L.innerHTML = '';
     const lit = (node, cap, make, tip, o) => L.appendChild(tool(icon(node, 34), cap, () => putValue(make, o), tip));
     lit({ kind: 'num', w: 22, text: '1' }, 'number', () => N('Num', { value: 0, raw: '0' }), 'A number (type its value above the canvas)', { select: true });
@@ -304,7 +331,11 @@
     P.appendChild(tool(icon({ kind: 'index' }, 30, '-14 -14 28 28'), '', () => putValue((cur) => N('Index', { object: cur || CG.hole(), index: CG.hole() })), 'One item of a list, by position (a[i])'));
     P.appendChild(tool(icon({ kind: 'cond', r: 12 }, 30, '-14 -14 28 28'), '', () => putValue((cur) => N('Cond', { test: cur || CG.hole(), then: CG.hole(), else: CG.hole() })), 'Pick one of two values (test ? a : b)'));
     P.appendChild(tool(icon({ kind: 'call', r: 12 }, 30, '-14 -14 28 28'), '', () => putValue((cur) => N('Call', { callee: cur || CG.hole(), args: [] }), { select: true }), 'Call whatever is selected'));
+  }
+  function palette() {
+    if (!$('#strokes').childElementCount) initTools();
     const C = $('#calls'); C.innerHTML = '';
+    if (/^p:b[12]$/.test(st.ctx) && !CG.embed) return;
     st.program.functions.forEach((g) => C.appendChild(tool(CG.miniSVG(g, 34), g.name, () => putValue(() => N('Call', { callee: N('Ident', { name: g.name }), args: g.params.map(() => CG.hole()) }), { stmt: true }), 'Use the shape "' + g.name + '" here')));
   }
 
@@ -435,18 +466,26 @@
 
   // ---------------------------------------------------------------- running
   function runPanel() {
-    const f = fn(), box = $('#inputs'); box.innerHTML = '';
+    const f = fn(), box = $('#inputs');
     const vals = (st.inputs[f.name] = st.inputs[f.name] || []);
+    const frame = st.opening;
+    if (frame?.fields) {
+      frame.fields.forEach((row,i)=>row.querySelector('input').value=vals[i] ?? '0');
+      box.replaceChildren(...frame.fields);
+      return;
+    }
+    box.replaceChildren();
     f.params.forEach((p, i) => {
       if (vals[i] == null) vals[i] = '0';
       const row = document.createElement('div'); row.className = 'inrow';
       row.innerHTML = icon({ kind: 'ident', name: p }, 28, '-14 -14 28 28') + `<span>${esc(p)}</span>`;
       const inp = document.createElement('input'); inp.type = 'text'; inp.value = vals[i]; inp.spellcheck = false;
-      inp.oninput = () => { vals[i] = inp.value; stopRun(true); };
+      inp.oninput = () => { st.inputs[fn().name][i] = inp.value; stopRun(true); };
       inp.onchange = () => persist();
       inp.onkeydown = (e) => { if (e.key === 'Enter') play(); e.stopPropagation(); };
       row.appendChild(inp); box.appendChild(row);
     });
+    if (frame && f.params.length) frame.fields = [...box.children];
     if (!f.params.length) box.innerHTML = '<div class="empty" style="color:var(--dim)">This shape takes nothing in.</div>';
     $('#result').innerHTML = '';
   }
@@ -694,21 +733,6 @@
     }, { passive: false });
   }
 
-  // ---------------------------------------------------------------- legend
-  function legend() {
-    const row = (svg, html) => `<div>${svg}</div><div>${html}</div>`;
-    const line = (cls, d) => `<svg width="40" height="34" viewBox="-20 -17 40 34"><path class="e ${cls}" d="${d}"/></svg>`;
-    $('#legendBody').innerHTML = '<div class="leg">'
-      + row(line('spine', 'M0,-15V15'), '<b>Spine.</b> What happens, top to bottom.')
-      + row(icon({ kind: 'if', r: 16 }, 36), '<b>Gate.</b> A question. "Yes" swings right; the hollow bubble marks the "no" way out. In a fork, "no" swings left.')
-      + row(icon({ kind: 'while', r: 17 }, 36), '<b>Ring.</b> The path curls back to its gate and goes round while the answer is yes.')
-      + row(icon({ kind: 'let', r: 15, name: null }, 36), '<b>Well.</b> A value gets a mark and is kept. Amber always means something changes.')
-      + row(icon({ kind: 'ident', name: null }, 36), '<b>Mark.</b> A mark names one well. Wherever it appears it reads that well. Values flow in from the left, top socket first.')
-      + row(icon({ kind: 'ret', r: 11 }, 36), '<b>Exit.</b> Runs right until it pierces the wall. Count the holes in the wall to count the ways out. A double arrowhead carries a value; a single one leaves with nothing.')
-      + row(icon({ kind: 'call', r: 15 }, 36), '<b>Shape in a shape.</b> An octagon runs another shape; its miniature sits inside. Double-click to go in.')
-      + '</div><div class="fine"><b>Fine print.</b> An amber wire points at the place a write changes. A dashed mint wire is the thing a call is made on, not a value handed to it. A dashed violet line is a jump out of a ring. Faint dotted strokes come after an exit and can never run. A bar under a mark means a second well that reuses a name.</div><div class="law"><span><i style="background:var(--ctl)"></i>order of events</span><span><i style="background:var(--val)"></i>values</span><span><i style="background:var(--eff)"></i>change</span><span><i style="background:var(--ext)"></i>the wall and its exits</span></div>';
-  }
-
   // ---------------------------------------------------------------- start
   function init() {
     const sel = $('#examples');
@@ -727,16 +751,23 @@
     $('#code').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Tab') { e.preventDefault(); const t = e.target, s = t.selectionStart; t.setRangeText('  ', s, t.selectionEnd, 'end'); } });
     document.addEventListener('keydown', (e) => {
       if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-      if (isRead()) return;
+      if (isRead() || !$('#home').hidden) return;
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); del(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
       else if (e.key === 'Escape') { st.sel = null; st.cur = null; paintSel(); }
     });
     window.addEventListener('resize', () => { if (st.scene && !st.userZoom) fit(); });
-    wirePointer(); legend();
+    wirePointer();
     const pick = Number(new URLSearchParams(location.search).get('ex') || 0);
     const hasShare = /^#[se]=/.test(location.hash);   // a share or exercise link: the startup shape takes nothing from saved free work
-    sel.value = pick; load(Object.assign({ ctx: 'free', shared: hasShare }, EXAMPLES[pick] || EXAMPLES[0]));
+    sel.value = pick;
+    if (CG.landing) {
+      // Keep the default program available to share and navigation code without
+      // laying out an editor behind Home. Opening the editor loads the saved draft.
+      st.program = CG.parse(EXAMPLES[0].src);
+      return;
+    }
+    load(Object.assign({ ctx: 'free', shared: hasShare }, EXAMPLES[pick] || EXAMPLES[0]));
   }
   // Put one case in front of the learner: the judged shape is opened, given exactly these values, and any earlier run is cleared.
   function showCase(name, args) {
@@ -746,7 +777,7 @@
     return true;
   }
   function watch(name, args) { if (args && showCase(name, args)) play(); }
-  CG.api = { st, say, runPanel, runLock: null, shareLock: null, hold: null, resume, clear: () => stopRun(true), playing: () => st.token != null || st.hold != null, onClear: null, onFinish: null, onStep: null, padBottom: 0, onChange: null, fit, applyView, apply, work, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
-    load: (src, inputs, open, ctx, how) => load(Object.assign({}, how || {}, { src, inputs: inputs || {}, open, ctx })), flush: flushCode, addStroke, putValue, opClick, play, step, del, undo, examples: EXAMPLES, select: (id) => { st.sel = id; st.cur = null; paintSel(); }, cursor: (b, i) => { st.cur = { b, i }; st.sel = null; paintSel(); }, prepare };
+  CG.api = { st, icon, say, runPanel, runLock: null, shareLock: null, hold: null, resume, clear: () => stopRun(true), playing: () => st.token != null || st.hold != null, onClear: null, onFinish: null, onStep: null, padBottom: 0, onChange: null, fit, applyView, apply, work, saved, forget, ready, showCase, watch, openShapeByName: (name) => { const i = st.program.functions.findIndex((f) => f.name === name); if (i >= 0 && i !== st.fi) openShape(i); },
+    load: (src, inputs, open, ctx, how) => load(Object.assign({}, how || {}, { src, inputs: inputs || {}, open, ctx })), flush: flushCode, moveStmt, addStroke, putValue, opClick, play, step, del, undo, examples: EXAMPLES, select: (id) => { st.sel = id; st.cur = null; paintSel(); }, cursor: (b, i) => { st.cur = { b, i }; st.sel = null; paintSel(); }, prepare };
   init();
 })();

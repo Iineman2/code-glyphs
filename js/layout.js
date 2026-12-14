@@ -319,6 +319,19 @@
     pts.push([Rr[n - 1], bottom], [L[n - 1], bottom]);
     for (let i = n - 1; i >= 1; i--) if (L[i] !== L[i - 1]) { const y = top + i * bh; pts.push([L[i], y], [L[i - 1], y]); }
     let d = '';
+    // Accumulate the area centroid while generating the wall. Eight chords
+    // per rounded corner avoid querying path length on the live SVG.
+    let area = 0, mx = 0, my = 0, first, prev;
+    function point(x, y) {
+      if (prev) {
+        const a = prev[0] * y - prev[1] * x;
+        area += a;
+        mx += (prev[0] + x) * a;
+        my += (prev[1] + y) * a;
+      }
+      prev = [x, y];
+      first ||= prev;
+    }
     const k = pts.length, R0 = 13 * u;
     for (let i = 0; i < k; i++) {
       const P = pts[i], A = pts[(i + k - 1) % k], Bq = pts[(i + 1) % k];
@@ -326,9 +339,17 @@
       const r = Math.min(R0, la / 2, lb / 2);
       const p1 = [P[0] + (A[0] - P[0]) / (la || 1) * r, P[1] + (A[1] - P[1]) / (la || 1) * r];
       const p2 = [P[0] + (Bq[0] - P[0]) / (lb || 1) * r, P[1] + (Bq[1] - P[1]) / (lb || 1) * r];
+      if (!K.skel) {
+        for (let j = 0; j <= 8; j++) {
+          const a = (8-j)**2, b = 2*j*(8-j), c = j*j;
+          point((a*p1[0]+b*P[0]+c*p2[0])/64, (a*p1[1]+b*P[1]+c*p2[1])/64);
+        }
+      }
       d += (i ? 'L' : 'M') + p1[0].toFixed(1) + ',' + p1[1].toFixed(1) + ' Q' + P[0].toFixed(1) + ',' + P[1].toFixed(1) + ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1) + ' ';
     }
-    return { d: d + 'Z', minX: Math.min.apply(null, L), maxX: Math.max.apply(null, Rr), rightAt: (y) => Rr[Math.max(0, Math.min(n - 1, Math.floor((y - top) / bh)))] };
+    if (first) point(...first);
+    const center = area ? [mx/(3*area), my/(3*area)] : null;
+    return { d: d + 'Z', center, minX: Math.min.apply(null, L), maxX: Math.max.apply(null, Rr), rightAt: (y) => Rr[Math.max(0, Math.min(n - 1, Math.floor((y - top) / bh)))] };
   }
 
   // ---------------------------------------------------------------- a whole shape
@@ -358,7 +379,7 @@
       E('fall:' + fn.id, `M0,${B.h} V${bottom}`, 'spine');
       S.nodes.push({ id: 'port:fall:' + fn.id, sel: null, kind: 'portfall', x: 0, y: bottom, r: K.skel ? 3 : 9 });
     }
-    S.hull = { d: wall.d };
+    S.hull = { d: wall.d, center: wall.center };
     const padL = (K.skel ? 6 : 26) * u, padR = (K.skel ? 6 : 96) * u, padT = (K.skel ? 6 : 40) * u, padB = (K.skel ? 6 : 34) * u;
     S.box = { x: wall.minX - padL, y: top - padT, w: wall.maxX - wall.minX + padL + padR, h: bottom - top + padT + padB };
     return S;

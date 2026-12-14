@@ -249,7 +249,8 @@
   const tiers = () => { const out = []; for (let t = 1; ix && t <= 10; t++) { const all = list({ tier: t, locked: true }), modes = { P: 0, F: 0, B: 0 }; all.forEach((q) => { modes[q.m]++; }); out.push({ tier: t, n: ix.chunks[pad(t)].n, locked: !!ix.chunks[pad(t)].lock, modes, sample: all.filter((q) => q.locked).filter((q, i, a) => i % Math.max(1, Math.floor(a.length / 3)) === 0).slice(0, 3).map((q) => q.t) }); } return out; };
   // the tiers either side of t, when the browser is idle (or after half a second where it has no idle callback)
   const later = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 500 }) : setTimeout(fn, 500));
-  const prefetch = (t) => { for (const n of [t - 1, t + 1]) if (Number.isInteger(n) && n > 0 && n < 11 && !(ix && ix.chunks[pad(n)].lock && !canUnlock())) later(() => load(pad(n)).catch(() => {})); };
+  // A paid chunk counts toward the refund limit. Only warm public tiers.
+  const prefetch = (t) => { for (const n of [t - 1, t + 1]) if (Number.isInteger(n) && n > 0 && n <= 2) later(() => load(pad(n)).catch(() => {})); };
   function daily(dateStr) {
     if (!ix || !Array.isArray(ix.daily) || !ix.daily.length) return null;
     const today = typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : new Date().toISOString().slice(0, 10);

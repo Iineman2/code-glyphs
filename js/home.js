@@ -3,18 +3,25 @@
   const CG = window.CG;
   if (typeof document === 'undefined' || !CG.api) return;
   const $ = (s) => document.querySelector(s);
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const SITE = window.CG_SITE || {};
   const DAY = 'cg_daily_done', utc = () => new Date().toISOString().slice(0, 10);
   function dailyDone(id) {
     if (!CG.embed && CG.bank.daily()?.id === id) try { localStorage.setItem(DAY, utc()); } catch {}
   }
-  function show(note) {
+  let visit=0;
+  function show(note, initial=false) {
+    const turn=++visit;
     if (CG.embed) return;
     if (CG.api.playing()) CG.api.clear();
-    if (CG.lessons.rest) CG.lessons.rest();
-    const L = CG.lessons.LESSONS, EX = CG.practice.EX, lp = CG.lessons.progress(), pp = CG.practice.progress();
+    CG.lessons?.rest?.();
+    let lp=CG.lessons?.progress();
+    if (!lp) {
+      let saved;
+      try { saved=JSON.parse(localStorage.getItem('codeglyphs.lessons.v1')); } catch {}
+      lp={done:saved?.done||{},at:saved?.at};
+    }
+    const L = CG.lessons?.LESSONS || Array.from({length:9},(_,i)=>({id:'l'+(i+1)})), EX = CG.practice.EX, pp = CG.practice.progress();
 
     const atI = lp.at ? L.findIndex((l) => l.id === lp.at.l) : -1;
 
@@ -28,16 +35,24 @@
     const fn = CG.parse((EX.findLast(x => x.kind === 'read' && pp[x.id]) || EX[0]).src).functions[0];
     const scene = CG.layout(fn, {labels:true, res:CG.resolve(fn)}), b = scene.box;
     const art = `<svg viewBox="${b.x-12} ${b.y-12} ${b.w+24} ${b.h+24}">${CG.renderScene(scene,{})}</svg>`;
-    const h = `<div class="hbox"><div class="hbar"><strong>Code Glyphs</strong><button id="hExplore" aria-controls="catalog" aria-expanded="false">Explore</button><button id="hClose" aria-label="Close Home">&times;</button></div>`
-      + (typeof note === 'string' && note ? `<p class="hnote">${esc(note)}</p>` : '')
-      + `<div class="hhero"><div class="hart" aria-hidden="true">${art}</div><div><h1>${n || draft ? esc(title) : 'Follow the shape.'}</h1>
-        <p class="htag">${n || draft ? n + '/' + EX.length + ' solved' : 'Predict the number that comes out.'}</p>
-        <div class="hbtns"><button id="hPlay" class="primary">${draft ? 'Resume puzzle' : !n ? 'Play a puzzle' : next ? 'Next puzzle' : 'Replay course'}</button>
-        <button id="hStart">${continuing ? 'Continue: lesson ' + (atI + 1) : 'Show me how'}</button></div>
-      </div></div>
-      <div class="hbtns" id="hLinks"${advanced ? '' : ' hidden'}><button id="hDaily">Daily trace</button><button id="hBank">Puzzles (1,080)</button></div>
-      <section id="catalog" hidden></section></div>`;
-    const el = $('#home'); el.innerHTML = h; el.hidden = false;
+    const el = $('#home');
+    if (!el.firstElementChild) el.append($('#homeTemplate').content);
+    document.documentElement.classList.add('at-home');
+    el.hidden=false;
+    el.querySelector('.hart').innerHTML=art;
+    el.querySelector('.hhero').hidden=false;
+    el.querySelector('h1').textContent=n || draft ? title : 'Follow the shape.';
+    el.querySelector('.htag').textContent=n || draft ? n + '/' + EX.length + ' solved' : 'Predict the number that comes out.';
+    const msg=el.querySelector('.hnote');
+    msg.hidden=typeof note!=='string' || !note;
+    msg.textContent=msg.hidden?'':note;
+    $('#hPlay').textContent=draft ? 'Resume puzzle' : !n ? 'Play a puzzle' : next ? 'Next puzzle' : 'Replay course';
+    $('#hStart').textContent=continuing ? 'Continue: lesson ' + (atI + 1) : 'Show me how';
+    $('#hExplore').textContent='Explore';
+    $('#hExplore').setAttribute('aria-expanded','false');
+    $('#hLinks').hidden=!advanced;
+    $('#catalog').replaceChildren();
+    $('#catalog').hidden=true;
     const daily = $('#hDaily');
     try {
       if (localStorage.getItem(DAY) === utc()) {
@@ -45,12 +60,23 @@
         daily.title = 'New puzzle at 00:00 UTC';
       }
     } catch {}
-    daily.onclick = () => CG.openDaily();
+    const start = async fn => {
+      if (!CG.startGame || CG.player) return fn();
+      el.setAttribute('aria-busy','true');
+      try { await CG.startGame(); }
+      catch (e) { play.textContent = 'Reload to retry'; play.onclick = () => location.reload(); return; }
+      finally { el.removeAttribute('aria-busy'); }
+      if(turn===visit && !el.hidden) return fn();
+    };
+    daily.onclick = () => start(()=>CG.openDaily());
+    $('#hClose').hidden = initial;
     $('#hClose').onclick = hide;
+    const artSvg = el.querySelector('.hart svg'), bounds = artSvg.getBBox();
+    if (bounds.width) artSvg.setAttribute('viewBox', [bounds.x-16,bounds.y-16,bounds.width+32,bounds.height+32].join(' '));
     const play = $('#hPlay'), explore = $('#hExplore'), catalog = $('#catalog');
     el.scrollTop = 0;
     explore.onclick = () => {
-      if (catalog.hidden && !catalog.children.length) CG.loadCatalog(catalog);
+      if (catalog.hidden && !catalog.children.length) start(()=>CG.loadCatalog(catalog));
       catalog.hidden = !catalog.hidden;
       $('#hLinks').hidden = !advanced && catalog.hidden;
       $('.hhero').hidden = !catalog.hidden;
@@ -58,20 +84,41 @@
       explore.textContent = catalog.hidden ? 'Explore' : 'My path';
       el.scrollTop = 0;
     };
-    if (note?.type) play.focus({ preventScroll: true });
-    play.onclick = () => CG.practice.open(i);
-    $('#hStart').onclick = () => {
-      if (continuing) return CG.lessons.open(atI, lp.at.p);
-      CG.puzzleView.fade().then(() => {
-        if (play.isConnected && !el.hidden && catalog.hidden) {
-          if (CG.predict) CG.predict.showDemo(i);
-          else play.click();
-        }
+    for (const e of document.querySelectorAll('header,main,#puzzleBar')) e.inert = true;
+    play.focus({ preventScroll: true });
+    const enter = demo => {
+      if (el.hasAttribute('aria-busy')) return;
+      CG.puzzleView.styles();
+      const motion=CG.puzzleView.fade();
+      const original = play.textContent;
+      play.textContent = demo ? 'Starting example...' : 'Opening puzzle...';
+      start(async () => {
+        await motion;
+        play.textContent = original;
+        if (turn!==visit || el.hidden || !catalog.hidden) return;
+        if (demo && continuing) CG.lessons.open(atI, lp.at.p);
+        else if (demo && CG.predict) CG.predict.showDemo(i);
+        else CG.practice.open(i);
       });
     };
-    $('#hBank').onclick = () => { if (CG.openBrowse) CG.openBrowse(); };
+    // Start fetching on contact. A cancelled gesture never opens a puzzle,
+    // logs a start, or changes progress. Keyboard activation uses enter directly.
+    play.onpointerdown = $('#hStart').onpointerdown = event => {
+      if (event.button || !event.isPrimary || !CG.landing || CG.player) return;
+      CG.puzzleView.styles();
+      CG.puzzleView.fade();
+      CG.startGame().catch(() => {});
+    };
+    play.onclick = () => enter(false);
+    $('#hStart').onclick = () => enter(true);
+    $('#hBank').onclick = () => start(()=>CG.openBrowse());
   }
-  function hide() { $('#home').hidden = true; }
+  function hide() {
+    ++visit;
+    document.documentElement.classList.remove('at-home','prepared');
+    $('#home').hidden = true;
+    for (const e of document.querySelectorAll('header,main,#puzzleBar')) e.inert = false;
+  }
   const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex', 'pz', 'daily'].some((k) => q.has(k)) || q.get('embed') === '1' || q.get('make') === '1'; };
   CG.home = { show, hide, asked, dailyDone };
   $('#homeBtn').onclick = show;
@@ -92,5 +139,14 @@
       localStorage.setItem(K, JSON.stringify({ v: 1, days: days.slice(0, 1).concat(days.slice(1).slice(-399)), d7: d7 ? 1 : 0 }));
     }
   } catch (e) { /* no storage: nothing is counted */ }
-  if (!asked() && !/^#[se]=/.test(location.hash)) show(SITE.counterToggled ? 'Counting is now ' + SITE.counterToggled + ' for this site in this browser.' + (SITE.counterToggled === 'off' ? ' Frames of it on other sites follow your browser\'s Do Not Track or Global Privacy Control setting instead.' : '') : '');
+  if (CG.landing) {
+    window.addEventListener('hashchange',()=>{ if (!CG.player && /^#[se]=/.test(location.hash)) CG.startGame(); });
+  }
+  if (!asked() && !/^#[se]=/.test(location.hash)) show(SITE.counterToggled ? 'Counting is now ' + SITE.counterToggled + ' for this site in this browser.' + (SITE.counterToggled === 'off' ? ' Frames of it on other sites follow your browser\'s Do Not Track or Global Privacy Control setting instead.' : '') : '',true);
+  if (CG.practice.prepareFirst && !CG.intent) CG.practice.prepareFirst();
+  if (CG.intent) {
+    const id=CG.intent;
+    delete CG.intent;
+    document.getElementById(id)?.click();
+  }
 })();

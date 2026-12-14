@@ -15,7 +15,7 @@
   }
   function setCaption(text) {
     const cap = $('#boardCaption');
-    if (!cap) return;
+    if (!cap || (!text && cap.hidden)) return;
     cap.textContent = text || '';
     cap.hidden = !text;
   }
@@ -23,8 +23,7 @@
     const bar = $('#boardTrace');
     if (!bar) return;
     if (!cfg || CG.embed) {
-      bar.innerHTML = '';
-      bar.hidden = true;
+      if (!bar.hidden) { bar.replaceChildren(); bar.hidden = true; }
       return;
     }
     bar.innerHTML = `<button type="button" id="${esc(cfg.stepId)}">Step</button>`
@@ -212,7 +211,13 @@
       locatorObserver = new MutationObserver(syncLocator);
       locatorObserver.observe(svg, { attributes: true, attributeFilter: ['viewBox'] });
     }
-    const b = hull.getBBox(), v = svg.viewBox.baseVal;
+    if (root.dataset.course === 'r1' && !CG.api.st.userZoom) {
+      stage.classList.remove('hasLocator');
+      return;
+    }
+    const v = svg.viewBox.baseVal;
+    if (!v.width || !v.height) return;
+    const b = hull.getBBox();
     const cropped = b.width > v.width * 1.15 || b.height > v.height * 1.15;
     stage.classList.toggle('hasLocator', cropped);
     if (!cropped) return;
@@ -230,25 +235,14 @@
     const windowRect = locator.querySelector('rect');
     for (const key of ['x','y','width','height']) windowRect.setAttribute(key, v[key]);
   }
-  const hullCenters = new WeakMap();
-  function inkCenter(hull, box) {
-    if (hullCenters.has(hull)) return hullCenters.get(hull);
-    // First moments of the actual silhouette. Uniform arc samples also follow the rounded corners.
-    const length = hull.getTotalLength();
-    let area2 = 0, momentX = 0, momentY = 0, a = hull.getPointAtLength(0);
-    for (let i = 1; i <= 64; i++) {
-      const b = hull.getPointAtLength(length * i / 64);
-      const cross = a.x * b.y - b.x * a.y;
-      area2 += cross;
-      momentX += (a.x + b.x) * cross;
-      momentY += (a.y + b.y) * cross;
-      a = b;
-    }
-    const center = area2 ? [momentX / (3 * area2), momentY / (3 * area2)] : [box.x + box.width / 2, box.y + box.height / 2];
-    hullCenters.set(hull, center);
-    return center;
+  let pendingFit, exampleView, prepareExample;
+  function demoFrame(b, cw, ch) {
+    const scale = Math.min(2.15, cw / (b.width+47), ch / (b.height+22));
+    const w = cw/scale, h = ch/scale;
+    return {x:b.x-9+(b.width+47-w)/2,y:b.y-10+(b.height+22-h)/2,w,h};
   }
   function syncBoard() {
+    cancelAnimationFrame(pendingFit);
     syncLocator();
     syncLegend();
     syncToolOrder();
@@ -256,6 +250,15 @@
     if (!bar) return;
     if (root.dataset.puzzle !== 'read' || CG.embed || !api || !api.st.scene) {
       regions = []; activeRegion = -1; bar.innerHTML = ''; bar.hidden = true;
+      return;
+    }
+    const frame = api.st.opening;
+    if (frame?.example) {
+      regions = []; activeRegion = -1; bar.replaceChildren(); bar.hidden = true;
+      exampleView = {scene:api.st.scene, view:frame.example};
+      api.st.view = {...frame.view};
+      api.st.fitW = frame.view.w;
+      api.applyView();
       return;
     }
     const scale = fitScaleFor(svg, api.st.scene);
@@ -269,7 +272,10 @@
         if (hull && b.width > 0 && b.height > 0 && svg.clientWidth && svg.clientHeight) {
           const scale = Math.min(svg.clientWidth / (b.width + 32), svg.clientHeight / (b.height + 35), 2.7);
           const w = svg.clientWidth / scale, h = svg.clientHeight / scale;
-          const [inkX, inkY] = inkCenter(hull, b);
+          if (root.dataset.course==='r1') exampleView = {
+            scene:api.st.scene, view:demoFrame(b,svg.clientWidth,svg.clientHeight)
+          };
+          const [inkX, inkY] = api.st.scene.hull.center || [b.x+b.width/2, b.y+b.height/2];
           // Balance the solid ink against the inlet label and fine exit marks. Preserve their clear margin.
           const origin = (start, extent, view, ink) => {
             const center = start + extent / 2, room = Math.max(0, (view - extent) / 2 - 8);
@@ -279,6 +285,10 @@
           api.st.fitW = w;
           api.st.view = { x: origin(b.x, b.width, w, inkX), y: origin(b.y, b.height, h, inkY), w, h };
           api.applyView();
+          if (frame && exampleView?.scene === api.st.scene) {
+            frame.view = {...api.st.view};
+            frame.example = exampleView.view;
+          }
         }
       }
       return;
@@ -316,7 +326,10 @@
     if (kind === 'fit') {
       activeRegion = -1;
       syncRegionButtons();
-      if (compactMQ.matches && !root.classList.contains('board-expanded') && root.dataset.puzzle === 'read') requestAnimationFrame(syncBoard);
+      if (compactMQ.matches && !root.classList.contains('board-expanded') && root.dataset.puzzle === 'read') {
+        cancelAnimationFrame(pendingFit);
+        pendingFit = requestAnimationFrame(syncBoard);
+      }
     }
     else if (kind === 'manual') { activeRegion = -2; syncRegionButtons(); }
   }
@@ -389,6 +402,7 @@
             api.st.userZoom = true;
             svg.classList.toggle('zoomed', !!api.st.fitW && nw < api.st.fitW * 0.96);
             api.applyView();
+
           }
         } else if (expFit < 0.92 && regions.length >= 2) {
           // Immediately readable inspection on dense boards: focus Start at >= 1.0x scale
@@ -408,6 +422,7 @@
             const nw = nr.width / scale, nh = nr.height / scale;
             api.st.view = { x: cx - nw / 2, y: cy - nh / 2, w: nw, h: nh };
             api.applyView();
+
           }
         }
         if (document.contains(btn)) btn.focus({ preventScroll: true });
@@ -485,6 +500,7 @@
   }
   function clear() {
     clearTimeout(idle);
+    clearTimeout(prepareExample);
     stopExample();
     exampleCamera = false;
     root.classList.remove('puzzle-moving');
@@ -494,8 +510,6 @@
     setCaption('');
     setTraceControls(null);
     activeRegion = -1;
-    syncLegend();
-    syncBoard();
   }
   function activity() {
     const mode = root.dataset.puzzle;
@@ -567,6 +581,9 @@
   // Mount inspection and playback controls and two-finger pinch zoom once.
   function mountChrome() {
     const tools = $('#boardTools'), stage = $('#stage'), svg = $('#canvas');
+    const defs = svg?.querySelector('defs');
+    if (defs && !$('#glass')) defs.insertAdjacentHTML('beforeend',
+      '<linearGradient id="glass" x2="0.8" y2="1"><stop stop-color="#213f51"/><stop offset=".58" stop-color="#122637"/><stop offset="1" stop-color="#141d34"/></linearGradient>');
     if (tools && !$('#boardExpand')) {
       const btn = document.createElement('button');
       btn.id = 'boardExpand';
@@ -766,18 +783,18 @@
         args: [n],
         steps: [
           {
-            title: 'Read the inlet',
+            title: 'One input',
             body: `Both ${markChip('n', 'val')} marks carry <b>${n}</b>.`,
             spots: ['#scene .nd.k-param', '#scene .nd.k-ident'],
           },
           {
-            title: 'Add',
+            title: 'Add the pair',
             body: `<code>+</code> combiner · <code>${n} + ${n} = ${n * 2}</code>`,
             spots: ['#scene .nd.k-op'],
           },
           {
-            title: 'Exit',
-            body: `White arrow → <b>${n * 2}</b>`,
+            title: 'The result',
+            body: `The white arrow returns <b>${n * 2}</b>.`,
             spots: ['#scene .nd.k-ret', '#scene .nd.k-port'],
           },
         ],
@@ -863,9 +880,9 @@
     let h = `<div class="workEx${open ? ' open' : ''}">`
       + `<button type="button" id="zExToggle" class="exToggle" aria-expanded="${open ? 'true' : 'false'}">${open ? 'Close example' : 'Example'}</button>`;
     if (open) {
-      h += `<div class="exPanel" role="region" aria-label="Worked example">`
+      h += `<div class="exPanel" data-step="${idx+1}" role="region" aria-label="Worked example">`
         + `<div class="exHeading" role="status"><span class="exTitle">${esc(stp.title)}</span>`
-        + `<span class="exCount" aria-label="Step ${idx + 1} of ${data.steps.length}">${idx + 1}/${data.steps.length}</span></div>`
+        + `<span class="exCount" role="img" aria-label="Step ${idx + 1} of ${data.steps.length}"><i></i><i></i><i></i></span></div>`
         + `<div class="exBody">${stp.body}</div>`
         + `<div class="prow exNav">`
         + (idx < data.steps.length - 1 ? `<button type="button" id="zExNext">Next</button>` : `<button type="button" id="zExDone">Try it</button>`)
@@ -874,7 +891,9 @@
     return h + `</div>`;
   }
 
+  let exampleStart;
   function stopExample() {
+    clearTimeout(exampleStart);
     if (!exampleReplay) return;
     clearTimeout(exampleReplay.timer);
     exampleReplay = null;
@@ -941,7 +960,7 @@
         const id = el.dataset.id;
         const statement = api.st.idx?.get(id)?.node;
         if (stp.assignment && statement?.target?.name !== stp.assignment) continue;
-        el.classList.add('exSpot');
+        if (pz.id !== 'r1' || !el.classList.contains('k-ret')) el.classList.add('exSpot');
         framed.add(id);
         const expr = statement?.type === 'Binary' ? statement : statement?.test || statement?.value || statement?.init;
         CG.walk(expr, operand => framed.add(operand.id));
@@ -949,8 +968,25 @@
     }
     const nodes = api.st.scene?.nodes.filter(n => framed.has(n.id));
     if (!nodes?.length) return;
-    const box = boxOf(nodes);
-    const scale = Math.min(1.35, svg.clientWidth / box.w, svg.clientHeight / box.h);
+    // Keep the first example registered across all three steps, including the result pill.
+    const simple = pz.id === 'r1';
+    if (simple && exampleView?.scene === api.st.scene && !activeDialog) {
+      api.st.view = {...exampleView.view};
+      api.applyView();
+      exampleCamera = true;
+      // Let the highlighted inputs settle before the first value travels.
+      // Further steps and reduced-motion playback are synchronous.
+      if (!step && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const scene = api.st.scene;
+        exampleStart = setTimeout(() => {
+          if (scene === api.st.scene && $('.workEx.open')) playExample(pz, data, step, framed);
+        }, 120);
+      } else playExample(pz, data, step, framed);
+      return;
+    }
+    const frame = simple && $('#scene').getBBox();
+    const box = simple ? {x:frame.x-9,y:frame.y-10,w:frame.width+47,h:frame.height+22} : boxOf(nodes);
+    const scale = Math.min(simple ? 2.15 : 1.35, svg.clientWidth / box.w, svg.clientHeight / box.h);
     if (!(scale > 0)) return;
     const w = svg.clientWidth / scale, h = svg.clientHeight / scale;
     api.st.view = { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
@@ -1147,7 +1183,8 @@
       if (root.dataset.puzzle !== 'read' || exampleReplay) return;
       const hideNames = !!($('#labels') && $('#labels').disabled && !$('#labels').checked);
       const txt = captionFor(e, st, hideNames);
-      if (txt) setCaption(txt);
+      if (e.t === 'exit' && root.dataset.course==='r1' && $('#pAgain')) setCaption('');
+      else if (txt) setCaption(txt);
     };
   }
 
@@ -1178,7 +1215,7 @@
       if (state.exOpen) return close();
       state.helped = true;
       state.exScroll = window.scrollY; state.exOpen = true; state.exStep = 0; redraw('#zExToggle');
-      if (compactMQ.matches) $('#inlineBoard')?.scrollIntoView({ block: 'start' });
+      if (compactMQ.matches) { if (document.documentElement.dataset.course === 'r1') { if (state.exScroll) window.scrollTo(0,0); } else $('#inlineBoard')?.scrollIntoView({ block: 'start' }); }
     });
     on('#zExNext', () => { state.exStep = Math.min(2, state.exStep + 1); redraw(state.exStep < 2 ? '#zExNext' : '#zExDone'); });
     on('#zExDone', close);
@@ -1210,7 +1247,48 @@
     syncReference();
     card.querySelector('.referenceLink')?.addEventListener('click', () => { st.helped = true; });
     applyExampleSpots(ex, st.curArgs, st.exStep, st.exOpen && !answered && !st.revealed);
-    wireExample(card, st, (focusSel) => { draw(st.lastRes, { keepFocus: true }); focusLater(focusSel); });
+    // The example changes one small region. Keep the controls, answer and SVG in place.
+    // Prepare the first example during idle time. Keep it inert and outside
+    // the layout until requested. A fast tap still uses the synchronous path.
+    const initial = card.querySelector('.workEx');
+    let prepared;
+    if (ex.id === 'r1' && initial && !st.exOpen && !st.helped && window.requestIdleCallback) {
+      prepareExample = setTimeout(() => requestIdleCallback(() => {
+        if (!initial.isConnected || st.exOpen || st.helped || !root.matches('[data-course="r1"]')) return;
+        const tpl = document.createElement('template');
+        tpl.innerHTML = workedExampleHtml(ex, st.curArgs, 0, true);
+        prepared = tpl.content.querySelector('.exPanel');
+        prepared.inert = true;
+        prepared.style.cssText = 'position:fixed;top:0;left:0;width:100%;visibility:hidden;pointer-events:none;contain:layout paint';
+        initial.append(prepared);
+      }), 75);
+    }
+    function updateExample(focusSel) {
+      const region = card.querySelector('.workEx');
+      if (!region) return;
+      // A focused descendant would otherwise force layout before the new step.
+      const active = region.contains(document.activeElement);
+      if (active && !prepared) document.activeElement.blur();
+      if (prepared && st.exOpen && !st.exStep) {
+        region.classList.add('open');
+        const button=region.querySelector('#zExToggle');
+        button.textContent='Close example';
+        button.setAttribute('aria-expanded','true');
+        prepared.inert=false;
+        prepared.removeAttribute('style');
+        prepared=null;
+      } else {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = workedExampleHtml(ex, st.curArgs, st.exStep, st.exOpen);
+        const next = tpl.content.firstElementChild;
+        region.className = next.className;
+        region.replaceChildren(...next.childNodes);
+      }
+      wireExample(card, st, updateExample);
+      applyExampleSpots(ex, st.curArgs, st.exStep, st.exOpen);
+      if (active || focusSel !== '#zExToggle') focusLater(focusSel);
+    }
+    wireExample(card, st, updateExample);
     if (answered || st.revealed) {
       setTraceControls({
         stepId: 'pStep',
@@ -1230,6 +1308,7 @@
       const freshBtn = fresh ? '<div class="prow fbActs"><button type="button" id="pFresh" class="primary">Try a fresh input</button></div>' : '';
       draw(`<span class="hintline">Answer: <b>${esc(shown)}</b>. ${esc(explain(ex, st.curArgs || ex.args, actual))}</span>${freshBtn}`);
       reload();
+      if (ex.id === 'r1' && !matchMedia('(prefers-reduced-motion: reduce)').matches) CG.api.play();
     });
     function freshRound() {
       const next = freshInput(ex, st.curArgs || ex.args, ans(), st.freshRound);
@@ -1283,109 +1362,7 @@
       + `<div class="inletValue task">${markChip('n')}<code>= ${esc(value)}</code><span>Follow the two n marks into +</span></div>`;
   }
 
-  // Course order controls discovery. Free editing, links to bank puzzles and embeds
-  // never inherit these restrictions. Keep source buttons for the real guided actions.
-  function courseTools(id) {
-    const course = CG.practice.EX;
-    const at = course.findIndex(x => x.id === id);
-    const unlocked = new Set(course.slice(0, at + 1).map(x => x.id));
-    const reached = key => unlocked.has(key);
-    const palette = $('#palette');
-    if (!palette || at < 0) return;
-    const strokes = { Exit:'b1', Gate:'r2', Well:'r3', Write:'r3', Fork:'r3', Ring:'r4', Walk:'b7', Leave:'b8', Skip:'b8' };
-    for (const button of palette.querySelectorAll('#strokes button')) {
-      button.classList.toggle('later', !reached(strokes[button.title.split(/[ :]/)[0]] || 'b9'));
-    }
-    for (const button of palette.querySelectorAll('#ops button')) {
-      const op = button.title;
-      const start = op === '+' ? 'b1' : ['-','*','/'].includes(op) ? 'b2'
-        : ['<','>','<=','>=','===','!==','negative'].includes(op) ? 'r2'
-        : ['%','&&','||','not'].includes(op) ? 'b12'
-        : op.startsWith('Pick') ? 'r3' : op.startsWith('Call') ? 'b9' : 'b7';
-      button.classList.toggle('later', !reached(start));
-    }
-    const literals = {number:'b2',text:'b5',yes:'b12',no:'b12',empty:'b8',list:'b7'};
-    for (const button of palette.querySelectorAll('#lits button')) {
-      button.classList.toggle('later', !reached(literals[button.querySelector('small')?.textContent] || 'b9'));
-    }
-    palette.classList.toggle('nested', reached('b9'));
-  }
-
-  // The first build uses the editor's real palette, including its undo stack and draft.
-  function guideBuild(refresh) {
-    const st = CG.api.st, guide = $('#boardGuide');
-    if (root.dataset.course && !CG.embed) {
-      courseTools(root.dataset.course);
-      const nav = $('#practiceCard .nav');
-      const row = $('#practiceCard .secondary');
-      if (nav && row && root.dataset.course !== 'b1') nav.insertBefore(row, nav.lastElementChild);
-    }
-    if (CG.embed || !guide || root.dataset.puzzle !== 'build' || st.ctx !== 'p:b1') return;
-    const fn = st.program.functions[st.fi], body = fn.body.body;
-    const card = $('#practiceCard');
-    if (refresh && card.querySelector('.sumGoal')) $('#pResult').replaceChildren();
-    if ($('#pReset') && card.querySelector('[data-edit-shape]') && !card.querySelector('.sumGoal')) {
-      const title = card.querySelector('.ptitle');
-      title.classList.add('sumGoal');
-      title.firstChild.textContent = 'Build a + b';
-      const task = card.querySelector('.task');
-      task.textContent = 'For 2 and 3, the exit should give 5.';
-      const hint = $('#pHint');
-      const info = card.querySelector('.caseDetails');
-      if (hint && info) {
-        hint.onclick = () => {
-          const result = $('#pResult');
-          result.replaceChildren(...Array.from(info.children).slice(1).map(e => e.cloneNode(true)));
-          revealResult(result);
-        };
-        info.hidden = true;
-      }
-      const edit = card.querySelector('[data-edit-shape]');
-      edit.textContent = 'Focus board ↓';
-      edit.classList.remove('primary');
-      const nav = card.querySelector('.nav,.nextRow');
-      if (nav && hint) nav.insertBefore(hint.parentElement, nav.lastElementChild);
-    }
-    const exit = body.length === 1 && body[0].type === 'Return' && body[0].value;
-    const needsFocus = guide.contains(document.activeElement);
-    const exitTool = [...document.querySelectorAll('#strokes button')].find(b => b.title.startsWith('Exit:'));
-    const choices = [];
-    const add = (name, src) => { if (src) choices.push([name, src]); };
-    let cue = 'Use the pieces below to make a + b.';
-    if (fn.name === 'sum' && !body.length) {
-      cue = 'Start with an exit.';
-      add('Place exit', exitTool);
-    } else if (exit && CG.hasHole(fn)) {
-      if (exit.type === 'Hole') {
-        cue = 'Join two values.';
-        add('+', $('#ops button[title="+"]'));
-      } else {
-        cue = 'Fill the glowing socket.';
-        for (const b of document.querySelectorAll('#vars button')) add(b.title, b);
-      }
-    } else if (body.length && !CG.hasHole(fn)) {
-      cue = 'Will it work for every pair?';
-      add('Check shape', $('#pCheck'));
-    }
-    guide.replaceChildren();
-    const label = document.createElement('span');
-    label.textContent = cue;
-    guide.append(label);
-    for (const [name, src] of choices) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      if (name === '+') button.setAttribute('aria-description','Add two values');
-      if (src.closest('#vars')) button.innerHTML = markChip(name);
-      else button.textContent = name;
-      button.onclick = () => {
-        src.click();
-        if (src.id === 'pCheck') revealResult($('#pResult'));
-      };
-      guide.append(button);
-    }
-    if (!st.userZoom) CG.api.fit();
-    if (needsFocus) guide.querySelector('button')?.focus({ preventScroll: true });
-  }
+  function guideBuild(refresh) { CG.lessons?.guideBuild?.(refresh); }
 
   // Map by concept, since the gate and well lessons occur in a different order.
   function showDemo(i) {
@@ -1401,7 +1378,7 @@
 
   CG.predict = {
     showDemo,
-    inletHeading, guideBuild,
+    inletHeading, guideBuild, markChip,
     indexedHtml, taskText, workedExampleHtml, applyExampleSpots, clearSpots,
     missHint, explain, freshInput, setCaption, setTraceControls, setExpanded,
     syncLegend, syncBoard, syncToolOrder, onViewChange, focusRegion, revealResult, focusLater,

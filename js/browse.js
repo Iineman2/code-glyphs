@@ -28,6 +28,7 @@
     + '.bwunlock{margin-top:12px;border:1px solid var(--eff);border-radius:12px;padding:10px 12px}.bwunlock p{margin:0 0 8px}.bwunlock .prow{gap:8px}.bwunlock button,.bwunlock a.btn{min-height:44px}.bwunlock a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:8px;padding:5px 11px}.bwunlock a.btn.primary{background:var(--val);color:#06251c;border:1px solid var(--val);font-weight:600}.bwunlock .cohort{margin:8px 0 0;font-size:12px}'
     + '#bwKeyRow{margin-top:8px}#bwKeyRow[hidden]{display:none}#bwKeyRow label{color:var(--dim);font-size:12px}#bwKey{min-height:40px;font:14px Consolas,monospace}#bwMsg{margin-top:8px;min-height:18px}#bwMsg .ok{color:var(--val)}#bwMsg .bad{color:var(--bad)}'
     + '@media (max-width:600px){.bwbox{padding:14px 12px}.bwlist{max-height:none}.bwunlock .prow button,.bwunlock .prow a.btn{flex:1 1 100%}}';
+  css.textContent += '.bwProgress{color:var(--dim);font-variant-numeric:tabular-nums}.bwlist .bwitem,.bwtiers .bwtier{background:transparent;border:0;border-radius:0}.bwlist .bwitem:hover,.bwlist .bwitem:focus-visible{background:var(--panel2);border-radius:10px}.bwlist .bwitem i:empty{width:7px;height:7px;border:1px solid var(--dim);transform:rotate(45deg)}';
   document.head.appendChild(css);
   css.textContent += '.bwbox .bwsummary{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px;color:var(--val);font-weight:600}.bwsummary:before{content:"▸"}.bwsamples[open] .bwsummary:before{content:"▾"}.bwsamples{margin:12px 0;border-block:1px solid var(--line)}.bwsamplegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:6px;padding:0 0 12px}.bwsamplegrid button{display:grid;text-align:left;gap:2px;min-height:48px}.bwsamplegrid small{color:var(--dim)}.bwseg button{min-height:44px}';
 
@@ -65,7 +66,7 @@
     // the titles of an open tier live in its chunk: load it first (once; from memory after that)
     try { await CG.bank.loadChunk(tier); } catch (e) { note = 'Tier ' + tier + ' could not be loaded. Try again in a moment.'; }
     if (my !== seq || box.hidden) return;
-    const solved = P.solvedIds(), L = CG.bank.list({ tier }).filter((q) => !mode || q.m === mode);
+    const solved = P.solvedIds(), pool = CG.bank.list({ tier }), L = pool.filter((q) => !mode || q.m === mode);
     const nOpen = open.reduce((a, t) => a + t.n, 0), nShut = shut.reduce((a, t) => a + t.n, 0), span = (ts) => ts.length ? 'Tier' + (ts.length > 1 ? 's ' + ts[0].tier + '–' + ts[ts.length - 1].tier : ' ' + ts[0].tier) : '';
     const done = CG.bank.list({ locked: true }).filter((q) => solved.has(q.id)).length;
     const samples = shut.filter((t) => CG.bank.teaser(t.tier)).length;
@@ -84,7 +85,7 @@
       + `<div class="bwfilters"><div class="bwseg" role="group" aria-label="Tier">${open.map((t) => `<button data-tier="${t.tier}" aria-pressed="${t.tier === tier}">Tier ${t.tier}</button>`).join('')}</div>`
       + `<div class="bwseg" role="group" aria-label="Mode">${[['', 'All'], ['P', 'Predict'], ['F', 'Fix'], ['B', 'Build']].map(([m, w]) => `<button data-mode="${m}" aria-pressed="${m === mode}">${w}</button>`).join('')}</div></div>`
       + (note ? `<p class="bwnote">${esc(note)}</p>` : '')
-      + `<div class="bwlist" id="bwList">` + L.map((q) => { const s = solved.has(q.id), t = CG.bank.title(q.id) || q.id;
+      + `<p class="bwProgress" role="status">Tier ${tier} &nbsp; ${pool.filter(q=>solved.has(q.id)).length} / ${pool.length} solved</p><div class="bwlist" id="bwList">` + L.map((q) => { const s = solved.has(q.id), t = CG.bank.title(q.id) || q.id;
         return `<button class="bwitem${s ? ' done' : ''}" data-id="${q.id}" aria-label="${esc(t)}, ${MODE[q.m]}, tier ${q.tier}${s ? ', solved' : ''}"><i>${s ? '✓' : ''}</i><span>${esc(t)}</span><b class="pk ${q.m === 'P' ? 'read' : MODE[q.m].toLowerCase()}">${MODE[q.m]}</b></button>`; }).join('')
       + (L.length ? '' : '<p class="bwnote">No puzzles here.</p>') + `</div>`;
     if (shut.length) {
@@ -150,7 +151,7 @@
     if (CG.track) CG.track('unlock_verified');
     if (currentVisit !== visit) return;
     if (redeemId && P.locked()?.id === redeemId) { hide(); P.openBank(redeemId).catch(P.bankError); return; }
-    note = 'Unlocked: every tier is open.'; tier = 3; draw().then(() => focusOn('#bwHead'));
+    note = 'Unlocked: every tier is open.'; draw().then(() => focusOn('#bwHead'));
   }
   // Esc closes; Tab stays inside the panel (caught first, on the window, so it holds wherever the focus is while it is open).
   // Other keys reach what has the focus inside the panel (Enter in the key field), and never the editor behind it.

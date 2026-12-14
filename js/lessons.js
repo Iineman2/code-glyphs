@@ -115,6 +115,218 @@
 
   // ---------------------------------------------------------------- the coach
   const $ = (s) => document.querySelector(s), api = CG.api, st = api.st;
+  {
+    const root = document.documentElement;
+    // Course order controls discovery. Free editing, links to bank puzzles and embeds
+    // never inherit these restrictions. Keep source buttons for the real guided actions.
+    function courseTools(id) {
+      const course = CG.practice.EX;
+      const at = course.findIndex(x => x.id === id);
+      const unlocked = new Set(course.slice(0, at + 1).map(x => x.id));
+      const reached = key => unlocked.has(key);
+      const palette = $('#palette');
+      if (!palette || at < 0 || !palette.querySelector('#strokes button')) return;
+      if (palette.dataset.toolsFor === id) return;
+      palette.dataset.toolsFor = id;
+      const strokes = { Exit:'b1', Gate:'r2', Well:'r3', Write:'r3', Fork:'r3', Ring:'r4', Walk:'b7', Leave:'b8', Skip:'b8' };
+      for (const button of palette.querySelectorAll('#strokes button')) {
+        button.classList.toggle('later', !reached(strokes[button.title.split(/[ :]/)[0]] || 'b9'));
+      }
+      for (const button of palette.querySelectorAll('#ops button')) {
+        const op = button.title;
+        const start = op === '+' ? 'b1' : ['-','*','/'].includes(op) ? 'b2'
+          : ['<','>','<=','>=','===','!==','negative'].includes(op) ? 'r2'
+          : ['%','&&','||','not'].includes(op) ? 'b12'
+          : op.startsWith('Pick') ? 'r3' : op.startsWith('Call') ? 'b9' : 'b7';
+        button.classList.toggle('later', !reached(start));
+      }
+      const literals = {number:'b2',text:'b5',yes:'b12',no:'b12',empty:'b8',list:'b7'};
+      for (const button of palette.querySelectorAll('#lits button')) {
+        button.classList.toggle('later', !reached(literals[button.querySelector('small')?.textContent] || 'b9'));
+      }
+      palette.classList.toggle('nested', reached('b9'));
+    }
+
+    // Offer the same move as dragging, with named targets for touch and keyboard.
+    function guideMove(st,guide) {
+      const fn=st.program.functions[st.fi], writes=[], places=[];
+      CG.walk(fn,n=>{
+        if(n.type==='Assign') writes.push(n);
+        if(n.type==='While') places.push(['Before gate',n.body,0],['End of ring',n.body,n.body.body.length]);
+        if(n.type==='If') places.push(['Inside gate',n.then,n.then.body.length]);
+      });
+      if(!writes.length || !places.length) return;
+      const focused=guide.contains(document.activeElement);
+      guide.replaceChildren();
+      const select=(label,options)=>{
+        const el=document.createElement('select');
+        el.setAttribute('aria-label',label);
+        el.add(new Option(label,''));
+        options.forEach((title,i)=>el.add(new Option(title,String(i))));
+        guide.append(el);
+        return el;
+      };
+      const from=select('Stroke',writes.map(n=>n.target.name+' += '+(n.value.name||n.value.raw||'1')));
+      const to=select('Move to',places.map(p=>p[0]));
+      const move=document.createElement('button');
+      move.textContent='Move';move.disabled=true;guide.append(move);
+      from.onchange=to.onchange=()=>{
+        const n=writes[from.value];
+        if(n) CG.api.select(n.id);
+        move.disabled=!n||!to.value;
+        if(n && to.value){
+          const [,block,i]=places[to.value],info=st.idx.get(n.id);
+          move.disabled=block===info.parent && (info.idx===i || info.idx+1===i);
+        }
+      };
+      move.onclick=()=>{
+        const [,block,i]=places[to.value];
+        CG.api.moveStmt(writes[from.value].id,{b:block.id,i});
+      };
+      if(focused) from.focus({preventScroll:true});
+    }
+
+    // The first build uses the editor's real palette, including its undo stack and draft.
+    function guideBuild(refresh) {
+      const st = CG.api.st, guide = $('#boardGuide');
+      if (root.dataset.course && !CG.embed) {
+        courseTools(root.dataset.course);
+        const nav = $('#practiceCard .nav');
+        const row = $('#practiceCard .secondary');
+        if (nav && row && root.dataset.course !== 'b1') nav.insertBefore(row, nav.lastElementChild);
+      }
+      if (CG.embed || !guide) return;
+      if (root.dataset.course==='f1' && st.ctx==='p:f1') {
+        if(refresh) $('#pResult')?.replaceChildren();
+        return guideMove(st,guide);
+      }
+      const average=st.ctx==='p:b2';
+      if (root.dataset.puzzle !== 'build' || (st.ctx !== 'p:b1' && !average)) return;
+      const fn = st.program.functions[st.fi], body = fn.body.body;
+      const card = $('#practiceCard');
+      if (refresh && card.querySelector('.sumGoal')) $('#pResult').replaceChildren();
+      if ($('#pReset') && card.querySelector('[data-edit-shape]') && !card.querySelector('.sumGoal')) {
+        const title = card.querySelector('.ptitle');
+        title.classList.add('sumGoal');
+        title.firstChild.textContent = average ? 'Build the average' : 'Build a + b';
+        const task = card.querySelector('.task');
+        task.textContent = average ? 'For 2 and 4, the exit should give 3.' : 'For 2 and 3, the exit should give 5.';
+        const hint = $('#pHint');
+        const info = card.querySelector('.caseDetails');
+        if (hint && info) {
+          hint.onclick = () => {
+            const result = $('#pResult');
+            result.replaceChildren(...Array.from(info.children).slice(1).map(e => e.cloneNode(true)));
+            CG.predict.revealResult(result);
+          };
+          info.hidden = true;
+        }
+        const edit = card.querySelector('[data-edit-shape]');
+        edit.textContent = 'Focus board ↓';
+        edit.classList.remove('primary');
+        const nav = card.querySelector('.nav,.nextRow');
+        if (nav && hint) nav.insertBefore(hint.parentElement, nav.lastElementChild);
+      }
+      const exit = body.length === 1 && body[0].type === 'Return' && body[0].value;
+      let socket;
+      if (exit) CG.walk(exit,n=>{ if(!socket && n.type==='Hole') socket=n.id; });
+      if(socket) CG.api.select(socket);
+      const needsFocus = guide.contains(document.activeElement);
+      const exitTool = [...document.querySelectorAll('#strokes button')].find(b => b.title.startsWith('Exit:'));
+      const choices = [];
+      const add = (name, src) => { if (src) choices.push([name, src]); };
+      let cue = 'Use the pieces below to make a + b.';
+      if ((fn.name === 'sum' || fn.name === 'average') && !body.length) {
+        cue = 'Start with an exit.';
+        add('Place exit', exitTool);
+      } else if (exit && CG.hasHole(fn)) {
+        if (exit.type === 'Hole') {
+          cue = average ? 'Divide the sum by two.' : 'Join two values.';
+          if (average) add('\u00f7', $('#ops button[title="/"]'));
+          else add('+', $('#ops button[title="+"]'));
+        } else if (average && exit.left?.type==='Hole') {
+          cue='Nest the sum on the left.';
+          add('+', $('#ops button[title="+"]'));
+        } else {
+          const half=average && exit.right?.type==='Hole' && exit.left && !CG.hasHole(exit.left);
+          cue = half ? 'Divide by how many inputs?' : 'Fill the glowing socket.';
+          if (half) {
+            for(const value of [1,2,3]) add(String(value),{closest:()=>null,click:()=>{
+              CG.api.select(exit.right.id);
+              CG.api.putValue(()=>CG.N('Num',{value,raw:String(value)}));
+            }});
+          } else
+          for (const b of document.querySelectorAll('#vars button')) add(b.title, b);
+        }
+      } else if (body.length && !CG.hasHole(fn)) {
+        cue = 'Will it work for every pair?';
+        add('Check shape', $('#pCheck'));
+      }
+      guide.replaceChildren();
+      const label = document.createElement('span');
+      label.textContent = cue;
+      guide.append(label);
+      for (const [name, src] of choices) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        if (name === '+') button.setAttribute('aria-description','Add two values');
+        if (src.closest('#vars')) button.innerHTML = CG.predict.markChip(name);
+        else button.textContent = name;
+        button.onclick = () => {
+          if(socket) CG.api.select(socket);
+          src.click();
+          if (src.id === 'pCheck') CG.predict.revealResult($('#pResult'));
+        };
+        guide.append(button);
+      }
+      if (!st.userZoom && !st.mounting) {
+        const frame = st.opening;
+        if (frame?.view) {
+          st.view = {...frame.view};
+          st.fitW = st.view.w;
+          $('#canvas').classList.remove('zoomed');
+          CG.api.applyView();
+        } else {
+          CG.api.fit();
+          if (frame) frame.view = {...st.view};
+        }
+      }
+      if (needsFocus) guide.querySelector('button')?.focus({ preventScroll: true });
+    }
+
+    CG.lessons.guideBuild = guideBuild;
+
+    // The first few layouts have a fixed camera on phones. Keep the measured
+    // frame and pristine drawing for a return trip. Neither a draft nor a
+    // manual zoom can replace this snapshot.
+    const frames = new Map();
+    CG.lessons.opening = (id, saved) => {
+      if (CG.embed || saved || !['r1','b1','b2'].includes(id) ||
+          !matchMedia('(max-width:900px)').matches || !$('#puzzleStyle')?.sheet) return;
+      const key = id + ':' + st.labels;
+      if (!frames.has(key)) frames.set(key,{});
+      return frames.get(key);
+    };
+    window.addEventListener('resize',()=>frames.clear());
+    document.fonts?.addEventListener('loadingdone',()=>frames.clear());
+
+  }
+  // ---------------------------------------------------------------- legend
+  function legend(icon) {
+    const row = (svg, html) => `<div>${svg}</div><div>${html}</div>`;
+    const line = (cls, d) => `<svg width="40" height="34" viewBox="-20 -17 40 34"><path class="e ${cls}" d="${d}"/></svg>`;
+    $('#legendBody').innerHTML = '<div class="leg">'
+      + row(line('spine', 'M0,-15V15'), '<b>Spine.</b> What happens, top to bottom.')
+      + row(icon({ kind: 'if', r: 16 }, 36), '<b>Gate.</b> A question. "Yes" swings right; the hollow bubble marks the "no" way out. In a fork, "no" swings left.')
+      + row(icon({ kind: 'while', r: 17 }, 36), '<b>Ring.</b> The path curls back to its gate and goes round while the answer is yes.')
+      + row(icon({ kind: 'let', r: 15, name: null }, 36), '<b>Well.</b> A value gets a mark and is kept. Amber always means something changes.')
+      + row(icon({ kind: 'ident', name: null }, 36), '<b>Mark.</b> A mark names one well. Wherever it appears it reads that well. Values flow in from the left, top socket first.')
+      + row(icon({ kind: 'ret', r: 11 }, 36), '<b>Exit.</b> Runs right until it pierces the wall. Count the holes in the wall to count the ways out. A double arrowhead carries a value; a single one leaves with nothing.')
+      + row(icon({ kind: 'call', r: 15 }, 36), '<b>Shape in a shape.</b> An octagon runs another shape; its miniature sits inside. Double-click to go in.')
+      + '</div><div class="fine"><b>Fine print.</b> An amber wire points at the place a write changes. A dashed mint wire is the thing a call is made on, not a value handed to it. A dashed violet line is a jump out of a ring. Faint dotted strokes come after an exit and can never run. A bar under a mark means a second well that reuses a name.</div><div class="law"><span><i style="background:var(--ctl)"></i>order of events</span><span><i style="background:var(--val)"></i>values</span><span><i style="background:var(--eff)"></i>change</span><span><i style="background:var(--ext)"></i>the wall and its exits</span></div>';
+  }
+
+  legend(api.icon);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const KEY = 'codeglyphs.lessons.v1';
@@ -330,6 +542,7 @@
     fill();
   }
   function close() {
+    if (li < 0 && !pred && !document.body.classList.contains('demo')) return;
     document.body.classList.remove('demo');
     predEnd();
     token = null; li = -1; api.padBottom = 0; $('#coach').hidden = true; $('#hand').hidden = true; clearSpots(); fill();

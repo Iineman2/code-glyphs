@@ -23,7 +23,7 @@
     { id: 'b2', kind: 'build', stage: 'Marks and exits', title: 'Combiners nest',
       teach: 'A combiner is itself a value, so it can sit inside another combiner. Whatever is wired into a socket is worked out before the combiner that owns the socket.',
       task: 'Leave with the average of a and b.', fn: 'average', params: ['a', 'b'], 
-      cases: [['2', '4'], ['1', '2']], hidden: [['10', '0'], ['-3', '3']], hint: 'Pick ÷ first. Put + into its first socket and the number 2 into its second.' },
+      cases: [['2', '4'], ['1', '2']], hidden: [['10', '0'], ['-3', '3']], hint: 'Place an exit, then pick ÷. Put + into its first socket and the number 2 into its second.' },
     { id: 'b10', kind: 'build', stage: 'Marks and exits', title: 'Round the edge',
       teach: 'The same value can be reached by different shapes. Fewer pieces is the tidier one.',
       task: 'A rectangle is w wide and h high. Leave with the distance all the way round it.', fn: 'perimeter', params: ['w', 'h'], 
@@ -149,6 +149,7 @@
       hint: 'A well for the best so far, starting at n. After each change to n, a gate compares n with it.' },
   ];
 
+  // Begin course judge
   // how many pieces a shape is made of: every stroke, combiner, mark and value placed in it
   const pieces = (f) => { let k = 0; CG.walk(f.body, (n) => { if (n.type !== 'Block') k++; }); return k; };
   // strokes placed after a point the path always leaves from can never run
@@ -225,7 +226,15 @@
     const t = CG.run(prog, ex.fn, evalArgs(ex.args));
     return ex.ask === 'turns' ? t.events.filter((e) => e.t === 'iter').length : t.result;
   }
-  CG.practice = { EX, checkProgram, readAnswer, pieces, dead, movesOnly, tangled };
+  const judge = { checkProgram, readAnswer, pieces, dead, movesOnly, tangled };
+  // Extend the existing starter controller before any answer can be submitted.
+  if (CG.practice?.acceptCourse) {
+    Object.assign(CG.practice,judge);
+    CG.practice.acceptCourse(EX);
+    return;
+  }
+  CG.practice = { EX, ...judge };
+  // End course judge
   if (typeof document === 'undefined' || !document.querySelector || !CG.api) return;
 
   // ---------------------------------------------------------------- the puzzle card
@@ -251,15 +260,24 @@
       move($('#boardTools'), slot, null, boardPlaces);
       move($('#stage'), slot, null, boardPlaces);
     }
-    if (wasInline !== showInline && st.scene) api.fit();
+    if (wasInline !== showInline && st.scene && !showInline) api.fit();
   }
   function renderCard(card, html) {
     const wasInline = boardPlaces.length > 0;
     restore(boardPlaces);
-    card.innerHTML = html;
+    const frame = st.opening;
+    if (frame?.markup === html) card.replaceChildren(frame.card.cloneNode(true));
+    else {
+      card.innerHTML = html;
+      if (frame) {
+        frame.markup = html;
+        frame.card = document.createDocumentFragment();
+        frame.card.append(...card.cloneNode(true).childNodes);
+      }
+    }
     syncInlineBoard(wasInline);
   }
-  compact.addEventListener?.('change', () => syncInlineBoard());
+  compact.addEventListener?.('change', () => { syncInlineBoard(); if (st.scene) api.fit(); });
   function styles() {
     let css = $('#puzzleStyle');
     if (!css) {
@@ -268,11 +286,12 @@
     }
     css.onload = () => { if (st.scene) api.fit(); };
   }
-  function puzzleMode(kind, movesOnly) {
+  function puzzleMode(kind, movesOnly, course = false) {
     if (CG.embed) return;
-    delete root.dataset.course;
+    if (kind && !course) window.scrollTo(0, 0);
+    if (!course) delete root.dataset.course;
     CG.puzzleMotion?.();
-    if (kind && kind !== 'locked') CG.puzzleView.fade?.();
+    if (kind && kind !== 'locked' && !CG.predict) CG.puzzleView.fade?.();
     restore(boardPlaces);
     if (kind && !places.length) {
       styles();
@@ -287,13 +306,12 @@
     }
     if (kind) {
       root.dataset.puzzle = kind;
-      CG.predict?.syncBoard();
+      if (!course || kind !== "read") CG.predict?.syncLegend();
       const guide = $('#boardGuide');
       guide.hidden = kind === 'locked' || kind === 'read';
       guide.textContent = movesOnly ? 'Drag a stroke to a gap to move it into place.'
         : kind === 'fix' ? 'Select a piece to change it, or drag a stroke to a gap.'
         : 'Choose a stroke to start. Select a dashed socket to fill it with a value.';
-      window.scrollTo(0, 0);
     } else if (places.length) {
       delete root.dataset.puzzle;
       CG.predict?.syncBoard();
@@ -319,6 +337,70 @@
     mode: puzzleMode, styles, editButton, inlineBoard, renderCard,
     onFade: () => CG.predict?.upgradeCourseRead?.(cur >= 0 && EX[cur].kind === 'read' ? { pr, draw } : null),
   };
+  // Share in-flight lazy scripts and retry failed loads.
+  const fetching = {};
+  function fetchJs(src, ready, name) {
+    if (ready()) return Promise.resolve(ready());
+    return fetching[src] || (fetching[src] = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      const failed = (why) => { s.remove(); delete fetching[src]; reject(new Error(why)); };
+      s.src = src; s.async = true; s.dataset.lazy = src.slice(3, -3);
+      s.onload = () => { if (ready()) { delete fetching[src]; resolve(ready()); } else failed(name + ' did not start'); };
+      s.onerror = () => failed(name + ' could not be loaded');
+      document.head.appendChild(s);
+    }));
+  }
+  CG.puzzleView.fade = () => fetchJs('js/puzzle-motion.js', () => CG.puzzleMotion, 'Puzzle effects').catch(() => {});
+  CG.puzzleView.fetchJs = fetchJs;
+  const isItch = () => typeof CG.ITCH_HOST === 'boolean' ? CG.ITCH_HOST : /(?:^|\.)itch\.zone$/i.test(location.hostname);
+  // maker.js replaces the stub.
+  if (!CG.maker && $('#makerBtn')) {
+    const load = async () => { await CG.startGame?.(); return fetchJs('js/maker.js', () => (CG.maker && CG.maker !== lazy ? CG.maker : null), 'Make puzzle'); };
+    let asked = null;    // presses made while it loads open the dialog once
+    const lazy = {
+      show: () => asked || (asked = load().then((m) => { asked = null; m.show(); }, (e) => { asked = null; api.say(e.message + '. Try again.'); })),
+      hide: () => {},
+      build: () => load().then((m) => m.build()),
+      load, last: null,
+    };
+    CG.maker = lazy;
+    $('#makerBtn').onclick = () => { lazy.show(); };
+  }
+  // Keep the stub's unlock storage in sync with bank.js so a key can be saved before it loads.
+  if (!CG.bank) {
+    const stub = {}, real = async () => { await CG.startGame?.(); return fetchJs('js/bank.js', () => (CG.bank && CG.bank !== stub ? CG.bank : null), 'The puzzle bank'); };
+    for (const k of ['ready', 'loadIndex', 'load', 'loadChunk', 'get']) stub[k] = (...a) => real().then((b) => b[k](...a));
+    stub.upgrade = (...a) => (isItch() ? Promise.reject(new Error('locked')) : real().then((b) => b.upgrade(...a)));
+    for (const k of ['peek', 'meta', 'title', 'toPuzzle', 'answer', 'stops', 'daily']) stub[k] = () => null;
+    for (const k of ['entries', 'list', 'tiers']) stub[k] = () => [];
+    for (const k of ['prefetch', 'locked']) stub[k] = () => false;
+    const UKEY = 'cg_unlock_v1', plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.getPrototypeOf(o) === Object.prototype;
+    const keyOk = (k) => typeof k === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/.test(k);
+    const baseOk = (u) => {
+      if (typeof u !== 'string' || !u) return null;
+      try {
+        const x = new URL(u, location.href), p = x.protocol, h = x.hostname;
+        if (x.username || x.password || x.search || x.hash) return null;
+        if (!(p === 'https:' || (p === 'http:' && (h === 'localhost' || h === '127.0.0.1')))) return null;
+        return x.href.replace(/\/?$/, '/');
+      } catch (e) { return null; }
+    };
+    const saved = () => { if (isItch()) return {}; try { const o = JSON.parse(localStorage.getItem(UKEY) || 'null'); return plain(o) ? o : {}; } catch (e) { return {}; } };
+    const unlock = () => { if (isItch()) return { key: null, base: null }; const o = saved(); return { key: keyOk(o.key) ? o.key : null, base: baseOk(o.base) || baseOk((window.CG_SITE || {}).paidBase) || null }; };
+    stub.setUnlock = (o) => {
+      if (isItch()) return false;
+      o = o && typeof o === 'object' && !Array.isArray(o) ? o : {}; const s = saved(), n = {};
+      if (o.key != null && !keyOk(o.key)) return false;
+      if (o.baseUrl != null && !baseOk(o.baseUrl)) return false;
+      const k = 'key' in o ? o.key : s.key, b = 'baseUrl' in o ? (o.baseUrl == null ? null : baseOk(o.baseUrl)) : s.base;
+      if (keyOk(k)) n.key = k; if (baseOk(b)) n.base = baseOk(b);
+      try { if (n.key || n.base) localStorage.setItem(UKEY, JSON.stringify(n)); else localStorage.removeItem(UKEY); } catch (e) { return false; }
+      return true;
+    };
+    stub.unlock = unlock; stub.keyOk = keyOk; stub.canUnlock = () => { const u = unlock(); return !!(u.key && u.base); };
+    stub.real = real; CG.bank = stub;
+  }
+
   let cur = -1, answered = false, failed = null, pr = null;
   const resetPr = (ex) => { pr = { tried: false, revealed: false, curArgs: ex?.kind === 'read' ? ex.args.slice() : null, freshRound: 0, exOpen: false, exStep: 0, lastTyped: '', lastRes: '' }; };
   const KEY = 'codeglyphs.practice.v1';
@@ -329,7 +411,11 @@
   const label = (ex, i) => (i + 1) + ' · ' + ex.title + (done[ex.id] ? '  ' + stars(done[ex.id]) : '');
 
   function fillSelect() {
-    const sel = $('#practice'); sel.innerHTML = '<option value="-1">choose a puzzle…</option>';
+    const sel = $('#practice');
+    const stamp = EX.map(ex=>done[ex.id]||0).join(',');
+    if (sel.dataset.progress===stamp) { sel.value=cur; return; }
+    sel.dataset.progress=stamp;
+    sel.innerHTML = '<option value="-1">choose a puzzle…</option>';
     let group = null, stage = '';
     EX.forEach((ex, i) => {
       if (ex.stage !== stage) { stage = ex.stage; group = document.createElement('optgroup'); group.label = stage; sel.appendChild(group); }
@@ -337,15 +423,43 @@
     });
     sel.value = cur;
   }
-  function open(i, fresh) {
+  let prepared = false, scrolled = window.scrollY;
+  // Reading scrollY during a switch forces an extra layout of the old puzzle.
+  window.addEventListener('scroll', () => { scrolled = window.scrollY; }, { passive:true });
+  function open(i, fresh, preparing = false) {
+    if (prepared) {
+      prepared = false;
+      root.classList.remove('prepared');
+      if (i === 0 && cur === 0 && root.dataset.course === 'r1' && !fresh && !$('#home').hidden) {
+        CG.home.hide();
+        CG.track('puzzle_open', {id:EX[0].id, repeat:false});
+        $('#practiceCard h1').focus({preventScroll:true});
+        return;
+      }
+    }
     cur = i; answered = false;
     const card = $('#practiceCard'), code = $('#codeCard');
     if (i < 0 || !EX[i]) { resetPr(null); puzzleMode(null); card.hidden = true; code.classList.remove('shut', 'locked'); api.runLock = null; fillSelect(); return; }
+    // Removing a focused title after changing modes forces layout of the old
+    // card under the new rules. Release focus while its layout is still valid.
+    // Move focus from a live control when navigating. An unprompted
+    // programmatic replacement need not steal focus from the document.
+    const focusTask = document.activeElement.matches('button,input,select,textarea,a,[role=button]');
+    if (card.contains(document.activeElement)) document.activeElement.blur();
     const ex = EX[i]; resetPr(ex);
-    if (CG.home) CG.home.hide();
+    if (!preparing && CG.home && !$('#home').hidden) CG.home.hide();
     CG.lessons?.close?.();
-    puzzleMode(ex.kind);
-    if (!CG.embed) root.dataset.course = ex.id;
+    puzzleMode(ex.kind, false, true);
+    if (!CG.embed) {
+      root.dataset.course = ex.id;
+      try {
+        const u=new URL(location.href);
+        if (u.searchParams.has('p') && !u.hash && !u.searchParams.has('pz')) {
+          u.searchParams.set('p',ex.id);
+          history.replaceState(history.state,'',u.href);
+        }
+      } catch {} // Some file viewers disallow history changes.
+    }
     const inputs = {}; inputs[ex.fn] = (ex.kind === 'read' ? pr.curArgs : ex.inputs || ex.cases[0]).slice();
     // Preserve unfinished builds and fixes.
     const ctx = ex.kind === 'read' ? null : 'p:' + ex.id;
@@ -358,16 +472,26 @@
       for (const g of fns) { const was = vals[g.name]; if (Array.isArray(was) && was.length === g.params.length && was.every((x) => typeof x === 'string')) inputs[g.name] = was.slice(); }
       if (fns.some((g) => g.name === kept.open)) shown = kept.open;
     }
-    api.load(kept ? kept.src : ex.src || blank(ex.fn, ex.params), inputs, shown, ctx, ex.kind === 'read' ? { from: { read: ex.id } } : null);
+    st.opening = CG.lessons?.opening?.(ex.id,kept);
+    api.load(kept ? kept.src : ex.src || blank(ex.fn, ex.params), inputs, shown, ctx, ex.kind === 'read' ? { from: { read: ex.id }, mounting: !CG.embed } : {mounting: !CG.embed && !!CG.predict && /^b[12]$/.test(ex.id)});
     code.classList.toggle('shut', !st.codeBad); code.classList.toggle('locked', ex.kind === 'read');
     api.runLock = ex.kind === 'read' ? () => (answered || pr.revealed ? '' : 'Answer first to run the shape.') : null;
     $('#examples').value = '';
-    CG.track('puzzle_open', { id: ex.id, repeat: !!done[ex.id] });
-    draw();
-    if (ex.kind === 'read' && st.scene) { api.fit(); CG.predict?.syncBoard(); }
+    if (!preparing) CG.track('puzzle_open', { id: ex.id, repeat: !!done[ex.id] });
     fillSelect();
+    draw();
+    if (ex.kind === 'read' && st.scene) {
+      // Short expressions get their final framing directly from the visible ink.
+      if (!CG.predict || CG.embed || st.scene.nodes.length >= 12) api.fit();
+      CG.predict?.syncBoard();
+      if (!st.view) api.fit();
+    }
+    st.opening = null;
     if (ex.kind === 'read' && !CG.embed && !CG.predict) CG.puzzleView.fade?.()?.then?.(CG.puzzleView.onFade);
-    if (!CG.embed) card.querySelector('h1').focus({ preventScroll: true });
+    if (!CG.embed && !preparing) {
+      if (focusTask) card.querySelector('h1').focus({ preventScroll: true });
+      if (scrolled || (focusTask && window.scrollY)) window.scrollTo(0, 0);
+    }
     if (stale) api.say('Your saved attempt no longer fits this puzzle, so it starts fresh.');
   }
   function draw(result, opts) {
@@ -378,7 +502,7 @@
     let h = `<div class="cardhead"><span class="pk ${ex.kind}">${kind}</span> <span class="hint">${esc(ex.stage)} · ${cur + 1} of ${EX.length}</span></div>`
       + `<h1 class="ptitle" tabindex="-1">${esc(ex.title)}${done[ex.id] ? ' <span class="stars">' + stars(done[ex.id]) + '</span>' : ''}</h1>`
       + `<p class="task">${esc(prompt)}</p>`;
-    if (PR && ex.id === 'r1') h = PR.inletHeading(pr.curArgs[0], EX.length, stars(done[ex.id]));
+    if (PR && ex.id === 'r1') h = PR.inletHeading(pr.curArgs[0], CG.courseSize || EX.length, stars(done[ex.id]));
     if (PR && !answered && !pr.revealed) h += PR.workedExampleHtml(ex, pr.curArgs, pr.exStep, pr.exOpen);
     if (read) {
       h += inlineBoard;
@@ -403,18 +527,18 @@
       const a = $('#pAnswer'); if (a) a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') checkRead(); };
       if (PR) PR.wireCourseRead({ ex, st: pr, card, draw, reload: reloadRead, ans: () => currentReadAns(ex), answered, again: () => answered = false });
     } else {
-      $('#pHint').onclick = () => { if (!CG.embed) card.querySelector('.caseDetails').open = true; $('#pResult').innerHTML = `<span class="hintline">${esc(ex.hint)}</span>`; };
+      $('#pHint').onclick = () => { if (!CG.embed) card.querySelector('.caseDetails').open = true; $('#pResult').innerHTML = `<span class="hintline">${esc(ex.hint)}</span>`; CG.predict?.revealResult($("#pResult")); };
       $('#pReset').onclick = () => open(cur, true);
     }
     const w = $('#pWatch'); if (w) w.onclick = () => api.watch(ex.fn, failed);
     if (!read) CG.predict?.guideBuild();
-    if (result && !CG.embed && !opts?.keepFocus) (PR ? PR.revealResult : (e) => e?.focus({ preventScroll: true }))($('#pResult'));
+    if (result && !CG.embed && !opts?.keepFocus) (CG.predict?.revealResult || (e => e?.focus()))($('#pResult'));
   }
   function reloadRead() {
     const ex = EX[cur], inputs = {}; inputs[ex.fn] = (pr.curArgs || ex.args).slice();
     api.load(ex.src, inputs, ex.fn, null, { from: { read: ex.id }, keepView: true });
   }
-  const currentReadAns = (ex) => readAnswer(Object.assign({}, ex, { args: pr.curArgs || ex.args }), CG.parse(ex.src));
+  const currentReadAns = (ex) => CG.practice.readAnswer(Object.assign({}, ex, { args: pr.curArgs || ex.args }), CG.parse(ex.src));
   function checkRead() {
     if (answered || (pr && pr.revealed)) return;
     const ex = EX[cur], inp = $('#pAnswer'), raw = inp ? inp.value.trim() : '';
@@ -441,7 +565,7 @@
   }
   function checkBuild() {
     if (!api.ready()) { draw('<span class="bad">The JavaScript pane has a mistake, so the shape is not what is written there. Fix it first, then check again.</span>'); return; }
-    const ex = EX[cur], r = checkProgram(ex, st.program);
+    const ex = EX[cur], r = CG.practice.checkProgram(ex, st.program);
     if (CG.gen(st.program) !== CG.gen(CG.parse(ex.src || blank(ex.fn, ex.params)))) CG.track('puzzle_attempt', { id: ex.id, right: r.ok });
     if (r.ok) {
       done[ex.id] = Math.max(done[ex.id] || 0, r.stars); save();
@@ -464,6 +588,19 @@
     return 'This shape is a reading puzzle you have not solved yet. Solve it first, or open another shape to share.';
   };
   fillSelect();
+  if (CG.courseSize) {
+    CG.practice.acceptCourse = list => {
+      EX.splice(1, 0, ...list.slice(1));
+      delete CG.practice.acceptCourse;
+      fillSelect();
+    };
+    CG.practice.prepareFirst = () => {
+      if (prepared || cur >= 0 || $('#home').hidden || CG.intent || location.hash) return;
+      root.classList.add('prepared');
+      open(0, false, true);
+      prepared = true;
+    };
+  }
   CG.practice.open = open; CG.practice.progress = () => done;
   // A valid share link takes precedence.
   const want = new URLSearchParams(location.search).get('p');
