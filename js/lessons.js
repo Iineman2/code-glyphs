@@ -141,7 +141,7 @@
 
   function findTool(a) { return [...$('#' + a.tool).querySelectorAll('button')].find((b) => b.title === a.pick || (b.querySelector('small') && b.querySelector('small').textContent === a.pick)); }
   async function hand(el) {
-    const h = $('#hand'); if (!el) return;
+    const h = $('#hand'); if (!el || !el.getClientRects().length) return;
     if (el.scrollIntoView && !(el instanceof SVGElement)) el.scrollIntoView({ block: 'nearest' });
     const r = el.getBoundingClientRect();
     h.hidden = false; h.style.left = r.left + r.width / 2 + 'px'; h.style.top = r.top + r.height / 2 + 'px';
@@ -299,7 +299,7 @@
   async function go(i, anim, rebuild, fresh) {
     const my = (token = {}); busy = true; waited = false; solved = false; taskMsg = '';
     predEnd(); api.padBottom = L().pages[i].predict ? 236 : 190;   // the two answers and what was called make the coach taller
-    pi = i; save.at = { l: L().id, p: i }; store();
+    pi = i; if (returnPuzzle == null) { save.at = { l: L().id, p: i }; store(); }
     $('#hand').hidden = true;
     // A page that makes moves always starts from the exact state the lesson expects, whatever was clicked meanwhile.
     if (rebuild || L().pages[i].act || L().pages[i].task || L().pages[i].predict || (i > 0 && L().pages[i - 1].task)) await loadPageState(i, fresh);
@@ -313,7 +313,11 @@
   // An address or a saved place may name a page this lesson does not have (a lesson can lose a page between versions):
   // a page past the end is the last page, and anything that is not a page number is the first.
   const pageOf = (i, p) => { p = Math.floor(Number(p)); return p >= 0 ? Math.min(p, LESSONS[i].pages.length - 1) : 0; };
-  function open(i, page) {
+  let returnPuzzle;
+  function open(i, page, target) {
+    returnPuzzle = target;
+    document.body.classList.toggle('demo', target != null);
+    if (target != null) CG.puzzleView.styles();
     if (i < 0 || !LESSONS[i]) { close(); return; }
     li = i;
     if (CG.home) CG.home.hide();
@@ -326,6 +330,7 @@
     fill();
   }
   function close() {
+    document.body.classList.remove('demo');
     predEnd();
     token = null; li = -1; api.padBottom = 0; $('#coach').hidden = true; $('#hand').hidden = true; clearSpots(); fill();
   }
@@ -340,20 +345,21 @@
     want.forEach((x) => { x.classList.add('spot'); if (x.closest('#scene')) inScene = true; });
     $('#canvas').classList.toggle('spotting', inScene && !$('#canvas').classList.contains('ran') && !$('#canvas').classList.contains('running'));
   }
+  const guidedEnd = () => returnPuzzle != null && (L().pages[pi+1]?.task || pi === L().pages.length-1);
   function draw() {
-    const page = L().pages[pi], n = L().pages.length, last = pi === n - 1;
+    const page = L().pages[pi], n = L().pages.length, last = pi === n - 1 || guidedEnd();
     const mode = page.task ? ['task', 'Your turn'] : page.predict ? ['wait', 'Your call'] : page.wait ? ['wait', 'Your move'] : page.act ? ['watch', 'Watch'] : ['read', ''];
     const pv = page.predict && pred ? predView(page) : null, calling = !!page.predict && !(pred && pred.phase === 'done');
     const blocked = busy || (page.wait && !waited) || (page.task && !solved) || calling;
     let h = `<div class="chead"><b>Lesson ${li + 1} · ${esc(L().title)}</b>${mode[1] ? `<span class="cmode ${mode[0]}">${mode[1]}</span>` : ''}<span class="cdots">${L().pages.map((p, k) => `<i class="${k === pi ? 'on' : k < pi ? 'past' : ''}"></i>`).join('')}</span><button id="cClose" title="Leave the lessons">×</button></div>`
       + (pv ? pv.res : '') + `<div id="cText">${pv ? pv.text : page.text}</div>` + (pv ? pv.row : '');
     if (page.task) h += `<div class="crow"><button id="cCheck" class="primary">Check my shape</button><button id="cHint">Hint</button><button id="cOver">Start over</button><span id="cMsg">${taskMsg}</span></div>`;
-    h += `<div class="cnav"><button id="cBack"${pi || li ? '' : ' disabled'}>‹ Back</button>`
+    h += `<div class="cnav"><button id="cBack"${pi || (li && returnPuzzle == null) ? '' : ' disabled'}>‹ Back</button>`
       + (page.act || page.predict ? `<button id="cReplay"${busy ? ' disabled' : ''}>Replay</button>` : '')
       + ((page.wait && !waited) || (page.task && !solved) || calling ? `<button id="cSkip" class="quiet">skip</button>` : '')
-      + `<span class="grow"></span><button id="cNext" class="primary"${blocked ? ' disabled' : ''}>${last ? (li < LESSONS.length - 1 ? 'Next lesson ›' : 'Finish') : 'Next ›'}</button></div>`;
+      + `<span class="grow"></span><button id="cNext" class="primary"${blocked ? ' disabled' : ''}>${last ? (returnPuzzle != null ? 'Try the puzzle' : li < LESSONS.length - 1 ? 'Next lesson ›' : 'Finish') : 'Next ›'}</button></div>`;
     $('#coach').innerHTML = h;
-    $('#cClose').onclick = close;
+    $('#cClose').onclick = returnPuzzle == null ? close : () => CG.practice.open(returnPuzzle);
     $('#cBack').onclick = back; $('#cNext').onclick = next;
     if ($('#cReplay')) $('#cReplay').onclick = () => go(pi, true, true);
     if ($('#cSkip')) $('#cSkip').onclick = () => { waited = true; solved = true; next(); };
@@ -381,13 +387,14 @@
   }
   function next() {
     if (busy) return;
+    if (guidedEnd()) return CG.practice.open(returnPuzzle);
     if (pi < L().pages.length - 1) { go(pi + 1, true, false); return; }
     save.done[L().id] = 1; store(); if (CG.track) CG.track('lesson_done', { id: L().id });
     if (li < LESSONS.length - 1) open(li + 1); else { close(); api.say('All nine lessons done. The Practice menu has more.'); }
   }
   function back() {
     if (pi > 0) go(pi - 1, false, true);
-    else if (li > 0) open(li - 1, LESSONS[li - 1].pages.length - 1);
+    else if (li > 0 && returnPuzzle == null) open(li - 1, LESSONS[li - 1].pages.length - 1);
   }
   function fill() {
     const sel = $('#lessons'); sel.innerHTML = '<option value="-1">choose a lesson…</option>';

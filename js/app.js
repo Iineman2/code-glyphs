@@ -199,7 +199,7 @@
     const svg = $('#canvas'), cw = svg.clientWidth || 900, ch = svg.clientHeight || 600, raw = st.scene.box;
     const b = isRead() ? { x: raw.x + 8, y: raw.y + 4, w: Math.max(80, raw.w - 46), h: Math.max(80, raw.h - 14) } : raw;
     const pad = coachPad(ch);   // room for the lesson coach at the bottom
-    const s = Math.min(cw / b.w, (ch - pad) / b.h, 1.5), w = cw / s, h = ch / s;
+    const s = Math.min(cw / b.w, (ch - pad) / b.h, st.ctx === 'p:b1' ? 2 : 1.5), w = cw / s, h = ch / s;
     st.fitW = w; st.userZoom = false; svg.classList.remove('zoomed');
     st.view = { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - (ch - pad) / s / 2, w, h }; applyView();
     CG.api.onView?.('fit');

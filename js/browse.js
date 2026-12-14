@@ -166,5 +166,41 @@
   }, true);
   box.addEventListener('keydown', (e) => e.stopPropagation());
   box.addEventListener('click', (e) => { if (e.target === box) hide(); });
-  CG.browse = { show, hide, state: () => ({ open: !box.hidden, tier, mode, keyOpen }) };
+  // The course directory is only needed when the player chooses Explore.
+  css.textContent += `
+.hbox h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; margin: 24px 0 8px; }
+.hbox h2 span { color: var(--play-muted); font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 8px; }
+.hbox h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--play-muted); font-weight: 600; margin: 12px 0 6px; }
+.hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 7px; }
+.htile { display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto; gap: 0 6px; text-align: left; padding: 8px 10px; border-radius: 8px;  }
+.htile b { grid-row: 1 / 3; color: var(--play-muted); font-weight: 600; align-self: center; }
+.htile span { font-size: 13px; }
+.htile i { font-style: normal; font-size: 11px; color: var(--play-muted); letter-spacing: 1px; min-height: 14px; }
+.htile i em, .htile.done i em { font-style: normal; color: var(--eff); }
+.htile.done { border-color: #3e6f63; }
+.htile.done i { color: var(--play-action); }
+`;
+  function catalog(el) {
+    const L = CG.lessons.LESSONS, EX = CG.practice.EX, lp = CG.lessons.progress(), pp = CG.practice.progress();
+    const lessonsDone = L.filter(l => lp.done[l.id]).length;
+    const starCount = EX.reduce((a, x) => a + (pp[x.id] || 0), 0), starMax = EX.reduce((a, x) => a + (x.kind === 'read' ? 1 : 3), 0);
+    let h = `        <h2>Lessons <span>${lessonsDone} of ${L.length} done</span></h2><div class="hgrid">`
+      + L.map((l, i) => `<button class="htile${lp.done[l.id] ? ' done' : ''}" data-l="${i}"><b>${i + 1}</b><span>${esc(l.title)}</span><i>${lp.done[l.id] ? '✓' : ''}</i></button>`).join('') + `</div>`
+      + `<h2>Puzzles <span>${starCount} of ${starMax} stars</span></h2>`;
+    let stage = '';
+    EX.forEach((x, i) => {
+      if (x.stage !== stage) { if (stage) h += '</div>'; stage = x.stage; h += `<h3>${esc(stage)}</h3><div class="hgrid">`; }
+      const s = pp[x.id] || 0, max = x.kind === 'read' ? 1 : 3;
+      h += `<button class="htile${s ? ' done' : ''}" data-p="${i}"><b>${i + 1}</b><span>${esc(x.title)}</span><i><em>${'★'.repeat(s)}</em>${'★'.repeat(max - s)}</i></button>`;
+    });
+    const site = window.CG_SITE || {};
+    el.innerHTML = '<div class="hbtns">' + (site.sampler ? '<button id="hHard">Try a hard puzzle</button>' : '') + '<button id="hFree">Open editor</button></div>'
+      + h + '</div>' + (site.feedback ? '<p class="hfoot"><a href="' + esc(site.feedback) + '" target="_blank" rel="noopener">Report a problem</a></p>' : '');
+    if (site.sampler) el.querySelector('#hHard').onclick = () => CG.openTeaser(3);
+    el.querySelector('#hFree').onclick = () => { CG.home.hide(); const s = $('#examples'); const nums = [...s.options].map((x) => x.value).filter((v) => /^\d+$/.test(v)); s.value = s.querySelector('option[value="last"]') ? 'last' : nums[nums.length - 1]; s.dispatchEvent(new Event('change')); };   // your last build if there is one, otherwise a blank shape
+
+    el.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => CG.lessons.open(+b.dataset.l); });
+    el.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => CG.practice.open(+b.dataset.p); });
+  }
+  CG.browse = { catalog, show, hide, state: () => ({ open: !box.hidden, tier, mode, keyOpen }) };
 })();

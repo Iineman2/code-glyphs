@@ -260,18 +260,22 @@
     syncInlineBoard(wasInline);
   }
   compact.addEventListener?.('change', () => syncInlineBoard());
+  function styles() {
+    let css = $('#puzzleStyle');
+    if (!css) {
+      css = document.createElement('link');
+      css.id = 'puzzleStyle'; css.rel = 'stylesheet'; css.href = 'puzzle.css'; document.head.appendChild(css);
+    }
+    css.onload = () => { if (st.scene) api.fit(); };
+  }
   function puzzleMode(kind, movesOnly) {
     if (CG.embed) return;
+    delete root.dataset.course;
     CG.puzzleMotion?.();
     if (kind && kind !== 'locked') CG.puzzleView.fade?.();
     restore(boardPlaces);
     if (kind && !places.length) {
-      let css = $('#puzzleStyle');
-      if (!css) {
-        css = document.createElement('link');
-        css.id = 'puzzleStyle'; css.rel = 'stylesheet'; css.href = 'puzzle.css'; document.head.appendChild(css);
-      }
-      css.onload = () => { if (root.dataset.puzzle && st.scene) api.fit(); };
+      styles();
       const bar = $('#puzzleBar'), board = $('#boardTools');
       for (const s of ['.brand', '#homeBtn', '#browseBtn']) move($(s), bar);
       for (const s of ['#fit', '#undo']) move($(s), board);
@@ -304,7 +308,7 @@
     if (!el) return;
     el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'start' });
   }
-  $('#boardPieces').onclick = () => jump($('#palette button'));
+  $('#boardPieces').onclick = () => jump([...document.querySelectorAll('#palette button')].find(b=>b.offsetWidth));
   $('#backToTask').onclick = () => jump($('#practiceCard h1'));
   $('#practiceCard').addEventListener('click', (e) => {
     if (e.target.closest('[data-edit-shape]')) jump($('#boardTools h2'));
@@ -312,7 +316,7 @@
   const editButton = (kind) => CG.embed ? '' : '<button class="primary editShape" data-edit-shape>' + (kind === 'build' ? 'Build shape' : 'Edit shape') + ' ↓</button>';
   const inlineBoard = CG.embed ? '' : '<div id="inlineBoard"></div>';
   CG.puzzleView = {
-    mode: puzzleMode, editButton, inlineBoard, renderCard,
+    mode: puzzleMode, styles, editButton, inlineBoard, renderCard,
     onFade: () => CG.predict?.upgradeCourseRead?.(cur >= 0 && EX[cur].kind === 'read' ? { pr, draw } : null),
   };
   let cur = -1, answered = false, failed = null, pr = null;
@@ -341,6 +345,7 @@
     if (CG.home) CG.home.hide();
     CG.lessons?.close?.();
     puzzleMode(ex.kind);
+    if (!CG.embed) root.dataset.course = ex.id;
     const inputs = {}; inputs[ex.fn] = (ex.kind === 'read' ? pr.curArgs : ex.inputs || ex.cases[0]).slice();
     // Preserve unfinished builds and fixes.
     const ctx = ex.kind === 'read' ? null : 'p:' + ex.id;
@@ -389,6 +394,7 @@
       h += `<div class="prow afterSecondary"><button id="pSample">${ex.id === 'r1' ? 'Try a harder puzzle' : 'Try a hard puzzle →'}</button></div>`;
     }
     renderCard(card, h);
+    if (!CG.embed && !done[ex.id]) $('#pNext').hidden = true;
     $('#pPrev').onclick = () => open(cur - 1); $('#pNext').onclick = () => open(cur + 1);
     const sample = $('#pSample');
     if (sample) sample.onclick = () => CG.openTeaser(ex.id === 'r1' ? 3 : 0);
@@ -397,7 +403,7 @@
       const a = $('#pAnswer'); if (a) a.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') checkRead(); };
       if (PR) PR.wireCourseRead({ ex, st: pr, card, draw, reload: reloadRead, ans: () => currentReadAns(ex), answered, again: () => answered = false });
     } else {
-      $('#pHint').onclick = () => { $('#pResult').innerHTML = `<span class="hintline">${esc(ex.hint)}</span>`; };
+      $('#pHint').onclick = () => { if (!CG.embed) card.querySelector('.caseDetails').open = true; $('#pResult').innerHTML = `<span class="hintline">${esc(ex.hint)}</span>`; };
       $('#pReset').onclick = () => open(cur, true);
     }
     const w = $('#pWatch'); if (w) w.onclick = () => api.watch(ex.fn, failed);

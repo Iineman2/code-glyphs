@@ -640,3 +640,53 @@ html.board-expanded[data-puzzle="read"] #boardRegions .regBtn.on { background: t
   [data-puzzle="read"] #practiceCard .ptitle { font-size: clamp(28px,8.8vw,36px); margin-bottom: 4px; }
   [data-puzzle="read"] #practiceCard .cardhead.predictMeta { margin-bottom: 4px; }
 }
+
+/* The guided course reveals only the palette for the current concept. */
+[data-course] #palette .later,
+[data-course] #palette:not(.nested) h3:has(+ #calls) { display:none }
+[data-course] #palette:not(.nested) #calls,
+[data-course] #legend, [data-course] #pNext[hidden],
+[data-course="r1"] #pPrev, [data-course="r1"] .predictMeta .hint,
+[data-course="b1"] #practiceCard .cardhead .hint,
+[data-course="b1"] #practiceCard .score,
+[data-course="b1"] #practiceCard [data-edit-shape],
+[data-course="b1"] #practiceCard:has(.sumGoal) .parline { display:none }
+[data-course="b1"] main:has(#boardGuide button) #palette,
+[data-course="b1"] main:has(#boardGuide button) #boardTools #boardPieces { display:none }
+[data-course="b1"] main:has(#boardGuide button) #puzzleWorkspace { grid-template-columns:minmax(0,1fr) }
+[data-course="b1"] main:has(#boardGuide button) #boardGuide { justify-content:center; gap:18px }
+[data-course="b1"] main:has(#boardGuide button) #boardGuide span { flex:none }
+[data-course="b1"] #boardGuide button { min-width:48px }
+[data-course="b1"] #practiceCard .nav { flex-wrap:wrap }
+
+[data-course="b1"] main:has(#boardGuide button) #practiceCard > .prow:has(#pCheck),
+[data-course="b1"] main:has(#boardGuide button) #inspector { display:none }
+[data-course] #practiceCard :is(.cardhead,.nav,.secondary,.caseDetails) { border:none; margin:0; padding-block:0 }
+[data-course] #practiceCard .cardhead { margin-bottom:6px }
+[data-course] #practiceCard .caseDetails:not([open]),
+[data-course] #practiceCard .caseDetails summary { display:none }
+[data-course] #practiceCard .nav { flex-wrap:wrap; align-items:center; gap:8px }
+[data-course] #practiceCard .secondary { margin-left:auto }
+[data-course] #practiceCard .ptitle { font-size:clamp(26px,4vw,42px) }
+[data-course] #practiceCard .nav button { min-height:44px; padding-inline:3px }
+[data-course] #practiceCard .nav button:hover { color:var(--val) }
+[data-course] #practiceCard .task:not(.inletValue) { font:500 15px/1.45 system-ui; color:var(--play-muted) }
+[data-course] #boardTools button:not(.primary) { background:transparent; border-color:transparent }
+[data-course] #boardTools button:not(:disabled):hover { color:var(--val) }
+[data-course="b1"] #boardGuide { flex-wrap:wrap }
+
+/* The course demo plays on the board. Keep the editor out of the lesson. */
+body.demo header > :not(.brand,#homeBtn,#fit),
+body.demo :is(#palette,#inspector,#side,#quickRun,.brand span,#status) { display:none }
+body.demo main { grid-template-columns:minmax(0,1fr) }
+body.demo header { justify-content:flex-end; min-height:48px }
+body.demo .brand { margin-right:auto }
+body.demo #coach { border:0; box-shadow:none; background:var(--play-bg); padding:14px 18px }
+body.demo #coach button { min-height:44px }
+body.demo #cText { line-height:1.5 }
+body.demo #lexicon:not(:has(.lex:nth-child(2):not(.add))),
+body.demo #lexicon .add,
+[data-course] #puzzleWorkspace:has(#palette:not(.nested)) #lexicon { display:none }
+@media(max-width:900px) {
+  body.demo #canvas { height:clamp(220px,49svh,450px) }
+}

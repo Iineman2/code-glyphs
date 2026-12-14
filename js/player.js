@@ -432,11 +432,13 @@
     stub.unlock = unlock; stub.keyOk = keyOk; stub.canUnlock = () => { const u = unlock(); return !!(u.key && u.base); };
     stub.real = real; CG.bank = stub;
   }
+  const loadBrowse = () => fetchJs('js/browse.js', () => CG.browse || null, 'The puzzle bank panel');
+  CG.loadCatalog = el => loadBrowse().then(b => b.catalog(el), e => { el.textContent = e.message; });
   CG.openBrowse = (o) => {
     drop();
     const seq = loadSeq;
     CG.bank.ready().catch(() => {});
-    return fetchJs('js/browse.js', () => CG.browse || null, 'The puzzle bank panel').then(
+    return loadBrowse().then(
       (b) => { if (seq === loadSeq) return b.show(o); },
       (e) => { if (seq === loadSeq) puzzleError(e.message + '. Try again.'); });
   };

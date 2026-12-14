@@ -6,7 +6,6 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const SITE = window.CG_SITE || {};
-  const HERO = 'function collatz(n) {\n  let steps = 0;\n  while (n !== 1) {\n    if (n % 2 === 0) {\n      n = n / 2;\n    } else {\n      n = 3 * n + 1;\n    }\n    steps += 1;\n  }\n  return steps;\n}\n';
   const DAY = 'cg_daily_done', utc = () => new Date().toISOString().slice(0, 10);
   function dailyDone(id) {
     if (!CG.embed && CG.bank.daily()?.id === id) try { localStorage.setItem(DAY, utc()); } catch {}
@@ -15,28 +14,29 @@
     if (CG.embed) return;
     if (CG.api.playing()) CG.api.clear();
     if (CG.lessons.rest) CG.lessons.rest();
-    const L = CG.lessons.LESSONS, EX = CG.practice.EX, lp = CG.lessons.progress(), pp = CG.practice.progress() || {};
-    const nextLesson = L.findIndex((l) => !lp.done[l.id]), lessonsDone = L.filter((l) => lp.done[l.id]).length;
+    const L = CG.lessons.LESSONS, EX = CG.practice.EX, lp = CG.lessons.progress(), pp = CG.practice.progress();
+
     const atI = lp.at ? L.findIndex((l) => l.id === lp.at.l) : -1;
-    const resume = atI >= 0 && !lp.done[L[atI].id] ? atI : nextLesson;
-    const page = resume >= 0 && resume === atI ? Math.min(lp.at.p, L[resume].pages.length - 1) : 0;
-    const starCount = EX.reduce((a, x) => a + (pp[x.id] || 0), 0), starMax = EX.reduce((a, x) => a + (x.kind === 'read' ? 1 : 3), 0);
-    let hero = '';
-    try { hero = CG.miniSVG(CG.parse(HERO).functions[0], 150); } catch (e) { hero = ''; }
-    let h = `<div class="hbox"><button id="hClose" title="Close">×</button>` + (typeof note === 'string' && note ? `<p class="hnote">${esc(note)}</p>` : '')
-      + `<div class="hhero"><div><h1>Code Glyphs</h1><p class="htag">Read, fix, and build programs drawn as shapes.</p>`
-      + `<div class="hbtns"><button id="hPlay" class="primary">Play a puzzle</button><button id="hStart">${resume === 0 && !page && !lessonsDone ? 'Start with lesson 1' : resume < 0 ? 'Review lessons' : 'Continue: lesson ' + (resume + 1)}</button></div>`
-      + `<div class="hbtns hsecondary"><button id="hDaily">Daily trace</button>${SITE.sampler ? '<button id="hHard">Try a hard puzzle</button>' : ''}<button id="hBank">Puzzles (1,080)</button><button id="hFree">Open editor</button></div></div><div class="hart" aria-hidden="true">${hero}</div></div>`
-      + `<h2>Lessons <span>${lessonsDone} of ${L.length} done</span></h2><div class="hgrid">`
-      + L.map((l, i) => `<button class="htile${lp.done[l.id] ? ' done' : ''}" data-l="${i}"><b>${i + 1}</b><span>${esc(l.title)}</span><i>${lp.done[l.id] ? '✓' : ''}</i></button>`).join('') + `</div>`
-      + `<h2>Puzzles <span>${starCount} of ${starMax} stars</span></h2>`;
-    let stage = '';
-    EX.forEach((x, i) => {
-      if (x.stage !== stage) { if (stage) h += '</div>'; stage = x.stage; h += `<h3>${esc(stage)}</h3><div class="hgrid">`; }
-      const s = pp[x.id] || 0, max = x.kind === 'read' ? 1 : 3;
-      h += `<button class="htile${s ? ' done' : ''}" data-p="${i}"><b>${i + 1}</b><span>${esc(x.title)}</span><i><em>${'★'.repeat(s)}</em>${'★'.repeat(max - s)}</i></button>`;
-    });
-    h += '</div>' + (SITE.feedback ? '<p class="hfoot"><a href="' + esc(SITE.feedback) + '" target="_blank" rel="noopener">Report a problem</a></p>' : '') + '</div>';
+
+    const pending = EX.filter(x => !pp[x.id]), work = CG.api.work?.() || {};
+    const draft = pending.find(x => work['p:' + x.id] && CG.api.saved('p:' + x.id));
+    const next = draft || pending[0], n = EX.length - pending.length;
+    const continuing = atI >= 0 && !lp.done[L[atI].id];
+    const i = next ? EX.indexOf(next) : 0;
+    const advanced = n >= 2 || Object.keys(lp.done).length >= 2;
+    const title = next ? next.title : 'Course complete';
+    const fn = CG.parse((EX.findLast(x => x.kind === 'read' && pp[x.id]) || EX[0]).src).functions[0];
+    const scene = CG.layout(fn, {labels:true, res:CG.resolve(fn)}), b = scene.box;
+    const art = `<svg viewBox="${b.x-12} ${b.y-12} ${b.w+24} ${b.h+24}">${CG.renderScene(scene,{})}</svg>`;
+    const h = `<div class="hbox"><div class="hbar"><strong>Code Glyphs</strong><button id="hExplore" aria-controls="catalog" aria-expanded="false">Explore</button><button id="hClose" aria-label="Close Home">&times;</button></div>`
+      + (typeof note === 'string' && note ? `<p class="hnote">${esc(note)}</p>` : '')
+      + `<div class="hhero"><div class="hart" aria-hidden="true">${art}</div><div><h1>${n || draft ? esc(title) : 'Follow the shape.'}</h1>
+        <p class="htag">${n || draft ? n + '/' + EX.length + ' solved' : 'Predict the number that comes out.'}</p>
+        <div class="hbtns"><button id="hPlay" class="primary">${draft ? 'Resume puzzle' : !n ? 'Play a puzzle' : next ? 'Next puzzle' : 'Replay course'}</button>
+        <button id="hStart">${continuing ? 'Continue: lesson ' + (atI + 1) : 'Show me how'}</button></div>
+      </div></div>
+      <div class="hbtns" id="hLinks"${advanced ? '' : ' hidden'}><button id="hDaily">Daily trace</button><button id="hBank">Puzzles (1,080)</button></div>
+      <section id="catalog" hidden></section></div>`;
     const el = $('#home'); el.innerHTML = h; el.hidden = false;
     const daily = $('#hDaily');
     try {
@@ -46,22 +46,30 @@
       }
     } catch {}
     daily.onclick = () => CG.openDaily();
-    if (SITE.sampler) $('#hHard').onclick = () => CG.openTeaser(3);
     $('#hClose').onclick = hide;
-    const pending = EX.filter(x => !pp[x.id]), play = $('#hPlay');
-    const work = CG.api.work?.() || {};
-    const draft = pending.find(x => work['p:' + x.id] && CG.api.saved('p:' + x.id));
-    const next = draft || pending[0];
-    if (draft || starCount) {
-      $('.htag').textContent = next ? `Course ${EX.length - pending.length}/${EX.length} solved · ${next.title}` : 'All course puzzles solved.';
-      play.textContent = draft ? 'Resume puzzle' : next ? 'Next puzzle' : 'Replay course';
-    }
-    play.onclick = () => CG.practice.open(next ? EX.indexOf(next) : 0);
-    $('#hStart').onclick = () => CG.lessons.open(Math.max(0, resume), page);
-    $('#hFree').onclick = () => { hide(); const s = $('#examples'); const nums = [...s.options].map((x) => x.value).filter((v) => /^\d+$/.test(v)); s.value = s.querySelector('option[value="last"]') ? 'last' : nums[nums.length - 1]; s.dispatchEvent(new Event('change')); };   // your last build if there is one, otherwise a blank shape
+    const play = $('#hPlay'), explore = $('#hExplore'), catalog = $('#catalog');
+    el.scrollTop = 0;
+    explore.onclick = () => {
+      if (catalog.hidden && !catalog.children.length) CG.loadCatalog(catalog);
+      catalog.hidden = !catalog.hidden;
+      $('#hLinks').hidden = !advanced && catalog.hidden;
+      $('.hhero').hidden = !catalog.hidden;
+      explore.setAttribute('aria-expanded', String(!catalog.hidden));
+      explore.textContent = catalog.hidden ? 'Explore' : 'My path';
+      el.scrollTop = 0;
+    };
+    if (note?.type) play.focus({ preventScroll: true });
+    play.onclick = () => CG.practice.open(i);
+    $('#hStart').onclick = () => {
+      if (continuing) return CG.lessons.open(atI, lp.at.p);
+      CG.puzzleView.fade().then(() => {
+        if (play.isConnected && !el.hidden && catalog.hidden) {
+          if (CG.predict) CG.predict.showDemo(i);
+          else play.click();
+        }
+      });
+    };
     $('#hBank').onclick = () => { if (CG.openBrowse) CG.openBrowse(); };
-    el.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => CG.lessons.open(+b.dataset.l); });
-    el.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => CG.practice.open(+b.dataset.p); });
   }
   function hide() { $('#home').hidden = true; }
   const asked = () => { const q = new URLSearchParams(location.search); return ['l', 'p', 'ex', 'pz', 'daily'].some((k) => q.has(k)) || q.get('embed') === '1' || q.get('make') === '1'; };

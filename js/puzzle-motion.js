@@ -6,6 +6,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const root = document.documentElement;
   const compactMQ = window.matchMedia('(max-width: 900px)');
+  let exampleCamera = false, exampleReplay = null;
   let idle, regions = [], activeRegion = -1, activeDialog = null;
   const inertSaved = [];
 
@@ -432,7 +433,24 @@
     if (glyphs) {
       const key = document.createElement('div');
       key.className = 'referenceSymbols';
-      key.append(...Array.from(glyphs.children, child => child.cloneNode(true)));
+      const copy = glyphs.cloneNode(true);
+      const id = root.dataset.course;
+      if (id) {
+        // Each legend row is an icon and its explanation. Keep only taught concepts.
+        const show = { r1: ['Spine','Mark','Exit'], r2: ['Spine','Mark','Exit','Gate'],
+          r3: ['Spine','Mark','Exit','Gate','Well'], r4: ['Spine','Mark','Exit','Gate','Well','Ring'] }[id];
+        if (show) {
+          for (const label of copy.querySelectorAll('.leg b')) {
+            if (!show.includes(label.textContent.replace('.',''))) {
+              const row = label.parentElement;
+              row.previousElementSibling.remove();
+              row.remove();
+            }
+          }
+          copy.querySelectorAll('.fine,.law').forEach(e => e.remove());
+        }
+      }
+      key.append(...copy.children);
       body.appendChild(key);
     }
     const code = $('#codeCard:not(.locked) #code');
@@ -855,7 +873,7 @@
     }
     return h + `</div>`;
   }
-  let exampleCamera = false, exampleReplay = null;
+
   function stopExample() {
     if (!exampleReplay) return;
     clearTimeout(exampleReplay.timer);
@@ -955,7 +973,7 @@
       return `Follow the amber well: it saves the 0-based position each time a ${ext.kind === 'smallest' ? 'smaller' : 'larger'} ${ext.noun} appears. Try another choice.`;
     }
     if (pz.id === 'r1') {
-      return `Both n marks carry ${args[0]} into the + combiner. Try again.`;
+      return `Each n is ${args[0]}. Try ${args[0]} + ${args[0]}.`;
     }
     if (pz.hint) return pz.hint + ' Try again.';
     if (pz.teach) {
@@ -1170,6 +1188,8 @@
     if (ex.id === 'r1') {
       const input = $('#pAnswer');
       if (input) {
+        input.placeholder = 'Enter a number';
+        input.setAttribute('aria-label', 'Your prediction. Enter the sum of n plus n.');
         input.inputMode = 'numeric';
         input.enterKeyHint = 'done';
         input.autocomplete = 'off';
@@ -1259,13 +1279,47 @@
 
   function inletHeading(value, total, earned) {
     return `<div class="cardhead predictMeta"><span>Predict</span><span class="hint">1 / ${total}</span>${earned ? '<span class="stars">' + earned + '</span>' : ''}</div>`
-      + '<h1 class="ptitle" tabindex="-1">What comes out?</h1>'
-      + `<div class="inletValue task">${markChip('n')}<code>= ${esc(value)}</code><span>Same mark, same number</span></div>`;
+      + '<h1 class="ptitle" tabindex="-1">What’s the sum?</h1>'
+      + `<div class="inletValue task">${markChip('n')}<code>= ${esc(value)}</code><span>Follow the two n marks into +</span></div>`;
+  }
+
+  // Course order controls discovery. Free editing, links to bank puzzles and embeds
+  // never inherit these restrictions. Keep source buttons for the real guided actions.
+  function courseTools(id) {
+    const course = CG.practice.EX;
+    const at = course.findIndex(x => x.id === id);
+    const unlocked = new Set(course.slice(0, at + 1).map(x => x.id));
+    const reached = key => unlocked.has(key);
+    const palette = $('#palette');
+    if (!palette || at < 0) return;
+    const strokes = { Exit:'b1', Gate:'r2', Well:'r3', Write:'r3', Fork:'r3', Ring:'r4', Walk:'b7', Leave:'b8', Skip:'b8' };
+    for (const button of palette.querySelectorAll('#strokes button')) {
+      button.classList.toggle('later', !reached(strokes[button.title.split(/[ :]/)[0]] || 'b9'));
+    }
+    for (const button of palette.querySelectorAll('#ops button')) {
+      const op = button.title;
+      const start = op === '+' ? 'b1' : ['-','*','/'].includes(op) ? 'b2'
+        : ['<','>','<=','>=','===','!==','negative'].includes(op) ? 'r2'
+        : ['%','&&','||','not'].includes(op) ? 'b12'
+        : op.startsWith('Pick') ? 'r3' : op.startsWith('Call') ? 'b9' : 'b7';
+      button.classList.toggle('later', !reached(start));
+    }
+    const literals = {number:'b2',text:'b5',yes:'b12',no:'b12',empty:'b8',list:'b7'};
+    for (const button of palette.querySelectorAll('#lits button')) {
+      button.classList.toggle('later', !reached(literals[button.querySelector('small')?.textContent] || 'b9'));
+    }
+    palette.classList.toggle('nested', reached('b9'));
   }
 
   // The first build uses the editor's real palette, including its undo stack and draft.
   function guideBuild(refresh) {
     const st = CG.api.st, guide = $('#boardGuide');
+    if (root.dataset.course && !CG.embed) {
+      courseTools(root.dataset.course);
+      const nav = $('#practiceCard .nav');
+      const row = $('#practiceCard .secondary');
+      if (nav && row && root.dataset.course !== 'b1') nav.insertBefore(row, nav.lastElementChild);
+    }
     if (CG.embed || !guide || root.dataset.puzzle !== 'build' || st.ctx !== 'p:b1') return;
     const fn = st.program.functions[st.fi], body = fn.body.body;
     const card = $('#practiceCard');
@@ -1303,8 +1357,8 @@
       add('Place exit', exitTool);
     } else if (exit && CG.hasHole(fn)) {
       if (exit.type === 'Hole') {
-        cue = 'Which sign adds?';
-        for (const op of ['+', '-', '*']) add(CG.SYM[op] || op, $('#ops button[title="' + op + '"]'));
+        cue = 'Join two values.';
+        add('+', $('#ops button[title="+"]'));
       } else {
         cue = 'Fill the glowing socket.';
         for (const b of document.querySelectorAll('#vars button')) add(b.title, b);
@@ -1320,6 +1374,7 @@
     for (const [name, src] of choices) {
       const button = document.createElement('button');
       button.type = 'button';
+      if (name === '+') button.setAttribute('aria-description','Add two values');
       if (src.closest('#vars')) button.innerHTML = markChip(name);
       else button.textContent = name;
       button.onclick = () => {
@@ -1328,10 +1383,24 @@
       };
       guide.append(button);
     }
+    if (!st.userZoom) CG.api.fit();
     if (needsFocus) guide.querySelector('button')?.focus({ preventScroll: true });
   }
 
+  // Map by concept, since the gate and well lessons occur in a different order.
+  function showDemo(i) {
+    if (!i) {
+      CG.practice.open(0);
+      $('#zExToggle')?.click();
+      return;
+    }
+    const topics = { b1:'l2', b2:'l3', r2:'l5', r3:'l6', r4:'l7', b7:'l8', b9:'l9' };
+    const topic = CG.practice.EX.slice(0,i+1).reverse().find(x => topics[x.id]);
+    CG.lessons.open(CG.lessons.LESSONS.findIndex(x=>x.id===topics[topic.id]), 0, i);
+  }
+
   CG.predict = {
+    showDemo,
     inletHeading, guideBuild,
     indexedHtml, taskText, workedExampleHtml, applyExampleSpots, clearSpots,
     missHint, explain, freshInput, setCaption, setTraceControls, setExpanded,

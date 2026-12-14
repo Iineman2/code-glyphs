@@ -207,33 +207,23 @@ button.spot, input.spot, #lexicon.spot { outline: 2px solid #fff; outline-offset
 @keyframes ring { 50% { outline-color: var(--val); box-shadow: 0 0 16px var(--val); } }
 
 /* ---------------------------------------------------------------- home and scores */
-#home { position: fixed; inset: 0; z-index: 40; background: #0a0d1bf2; overflow-y: auto; padding: 28px 16px 40px; }
-#home[hidden] { display: none; }
-.hbox { position: relative; max-width: 980px; margin: 0 auto; background: var(--play-panel); color: var(--play-text); border-radius: 12px; padding: 22px 26px 20px; }
-#home .hbox :focus-visible { outline: 2px solid var(--play-action); outline-offset: 2px; }
-#home #hClose { color: var(--play-muted); min-width: 44px; min-height: 44px; }
-#hClose { position: absolute; right: 14px; top: 12px; border: 0; background: none; color: var(--dim); font-size: 20px; }
-.hhero { display: flex; gap: 24px; align-items: center; justify-content: space-between; padding: 14px 26px 16px 4px; }
-.hhero h1 { margin: 0 0 4px; font: 700 clamp(35px, 5vw, 59px)/1 Georgia, serif; letter-spacing: -.045em; }
-.htag { margin: 10px 0 20px; color: var(--play-muted); font: 400 clamp(17px, 2.2vw, 22px)/1.35 Georgia, serif; max-width: 34ch; }
-.hbtns { display: flex; flex-wrap: wrap; gap: 8px; }
-.hbtns button { min-height: 44px; font-size: 14px; padding: 8px 16px; background: transparent; border-color: var(--play-border); }
-.hbtns button.primary { background: var(--play-action); color: var(--play-action-text); border-color: transparent; }
-.hsecondary { margin-top: 8px; }
-.hsecondary button { border-color: transparent; background: transparent; padding-inline: 9px; }
-.hsecondary button:hover { border-color: var(--play-border); }
-.hart { display: grid; place-items: center; min-width: 190px; min-height: 180px; border-radius: 12px; background: var(--play-bg); }
-.hbox h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.2px; margin: 24px 0 8px; }
-.hbox h2 span { color: var(--play-muted); font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 8px; }
-.hbox h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--play-muted); font-weight: 600; margin: 12px 0 6px; }
-.hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 7px; }
-.htile { display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto; gap: 0 6px; text-align: left; padding: 8px 10px; border-radius: 8px; background: var(--play-control); border-color: var(--play-rule); }
-.htile b { grid-row: 1 / 3; color: var(--play-muted); font-weight: 600; align-self: center; }
-.htile span { font-size: 13px; }
-.htile i { font-style: normal; font-size: 11px; color: var(--play-muted); letter-spacing: 1px; min-height: 14px; }
-.htile i em, .htile.done i em { font-style: normal; color: var(--eff); }
-.htile.done { border-color: #3e6f63; }
-.htile.done i { color: var(--play-action); }
+#home { position:fixed; inset:0; z-index:40; background:radial-gradient(ellipse at 50% 35%,#1a2344,transparent 65%),var(--play-bg); overflow:auto; padding:0 6vw 46px }
+.hbox { max-width:940px; margin:auto; color:var(--play-text) }
+#home :focus-visible { outline:2px solid var(--play-action); outline-offset:2px }
+.hbar,.hbtns:not([hidden]) { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.hbar { padding:12px 0 }
+#hLinks { justify-content:center }
+.hbar strong { font:700 22px Georgia; margin-right:auto }
+.hbox button { min-height:44px; background:none; border:none; color:var(--play-muted) }
+.hbox button:hover { color:var(--play-action) }
+#hClose { min-width:44px; font-size:22px }
+.hhero:not([hidden]) { display:flex; align-items:center; justify-content:space-evenly; flex-direction:row-reverse; min-height:68svh }
+.hhero h1 { margin:0; font:700 clamp(30px,5vw,56px)/1.06 Georgia; letter-spacing:-.045em; text-wrap:balance }
+.htag { margin:10px 0 22px; color:var(--play-muted); font-size:17px }
+#hPlay { background:var(--play-action); color:var(--play-action-text); padding:0 24px }
+.hart { pointer-events:none }
+.hart .ins { display:none }
+.hart svg { width:min(39vw,420px); height:auto }
 .hfoot { color: var(--play-muted); font-size: 12px; margin: 16px 0 0; }
 .hnote { margin: 0 42px 14px 0; padding: 8px 12px; border: 1px solid var(--play-border); border-radius: 8px; background: var(--play-control); color: var(--play-text); }
 .stars { color: var(--eff); letter-spacing: 1px; } .dimstars { color: #39416e; letter-spacing: 1px; }
@@ -262,12 +252,15 @@ button.spot, input.spot, #lexicon.spot { outline: 2px solid #fff; outline-offset
   #coach { position: static; transform: none; width: auto; margin: 8px 8px 0; box-shadow: none; }
   #cText { font-size: 14px; }
   .cpicks .cpick { flex: 1; justify-content: center; padding: 6px 8px; }
-  .hhero { padding: 10px 12px 6px 0; }
+
 }
 @media (max-width: 620px) {
-  .hbox { padding: 18px 16px; }
-  .hart { display: none; }
-  .hgrid { grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr)); }
+  .hhero:not([hidden]) { flex-direction:column; text-align:center; gap:16px; justify-content:center }
+  .hbtns { justify-content:center }
+  .hart svg { width:min(72vw,40svh) }
+  .htag { font-size:15px }
+  #hPlay { padding:0 14px }
+
 }
 .hfoot a { color: var(--play-action); }
 /* pricing, terms, privacy, refunds, contact: always on the page (above Home, below the dialogs); on a phone at the end of
