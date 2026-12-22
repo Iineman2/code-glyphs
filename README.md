@@ -4,7 +4,7 @@
 
 Swap gears and guide the pearls into the right cups. Play the first 50 machines free, then unlock machines 51–300 with one US$9.99 purchase. Progress is saved in this browser. [Enter a Machines key](https://iineman2.github.io/code-glyphs/#unlock-machines).
 
-[Play the three Shorts](https://iineman2.github.io/code-glyphs/long.html) from their last move or the very top. All three are free and have no ads.
+[Finish Three Cups](https://iineman2.github.io/code-glyphs/long.html#cups-finish) or [play all four Shorts](https://iineman2.github.io/code-glyphs/long.html) from their last move or the very top. All four are free and have no ads.
 
 [Machines purchase help, terms, privacy and refunds](https://iineman2.github.io/code-glyphs/machines.html). Keep your key private.
 

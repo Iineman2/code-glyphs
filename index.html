@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Code Glyphs · The Awakening</title>
-<meta name="description" content="Start with 50 free machines and three free scrolling puzzles. No ads. Unlock 250 more machines for US$9.99 once. Classic remains available separately.">
+<meta name="description" content="Start with 50 free machines and four free scrolling puzzles. No ads. Unlock 250 more machines for US$9.99 once. Classic remains available separately.">
 <meta name="theme-color" content="#050d18">
 <meta property="og:title" content="Code Glyphs · The Awakening">
-<meta property="og:description" content="Start with 50 free machines and three free scrolling puzzles. No ads. Unlock 250 more machines for US$9.99 once. Classic remains available separately.">
+<meta property="og:description" content="Start with 50 free machines and four free scrolling puzzles. No ads. Unlock 250 more machines for US$9.99 once. Classic remains available separately.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://iineman2.github.io/code-glyphs/awakening.png">
 <meta property="og:image:alt" content="A plus-one gear and a doubling gear deliver three pearls to a cup for four and four pearls to a cup for three.">
@@ -3849,7 +3849,7 @@ function startChannelPuzzle() {
   // Dropping in from a Short should never open a paywall or overwrite
   // a later save. Resume an unfinished free machine when possible.
   if(!location.hash && ['shorts','itch'].includes(params.get('utm_source')) &&
-     ['twelve','twins','eclipse','marbles'].includes(params.get('utm_campaign'))){
+     ['cups','twelve','twins','eclipse','marbles'].includes(params.get('utm_campaign'))){
     const saved=C.ids.indexOf(store.resume)
     const free=C.list.slice(0,50).findIndex(l=>!complete(l))
     preservePaidResume=saved>=50
